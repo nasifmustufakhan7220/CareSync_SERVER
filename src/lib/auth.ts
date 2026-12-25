@@ -1,9 +1,20 @@
-import { betterAuth } from "better-auth";
+import { APIError, betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { client, db } from "../config/db.ts";
 import { env } from "../config/env.ts";
+import { operatorProfileSchema } from "./validation/operator.schema.ts";
 
 const PUBLIC_REGISTRATION_ROLES = ["PATIENT", "OPERATOR"] as const;
+
+// Operator-only profile fields stored on the Better Auth user document.
+const OPERATOR_PROFILE_FIELDS = [
+  "department",
+  "specialtyTitle",
+  "bmdcLicenseNumber",
+  "consultationFeeBdt",
+  "clinicAffiliation",
+  "city",
+] as const;
 
 function resolvePublicRole(
   role: unknown,
@@ -24,6 +35,14 @@ export const auth = betterAuth({
         defaultValue: "PATIENT",
         input: true,
       },
+      // Optional on the user document because Patients do not have them.
+      // The create hook below requires all six whenever role === "OPERATOR".
+      department: { type: "string", required: false, input: true },
+      specialtyTitle: { type: "string", required: false, input: true },
+      bmdcLicenseNumber: { type: "string", required: false, input: true },
+      consultationFeeBdt: { type: "number", required: false, input: true },
+      clinicAffiliation: { type: "string", required: false, input: true },
+      city: { type: "string", required: false, input: true },
     },
   },
   emailAndPassword: {
@@ -39,15 +58,49 @@ export const auth = betterAuth({
   databaseHooks: {
     user: {
       create: {
-        before: async (user) => ({
-          data: { ...user, role: resolvePublicRole(user.role) },
-        }),
+        before: async (user) => {
+          const role = resolvePublicRole(user.role);
+          const data: Record<string, unknown> = { ...user, role };
+
+          // Patients must not carry operator-only fields.
+          if (role !== "OPERATOR") {
+            for (const field of OPERATOR_PROFILE_FIELDS) {
+              delete data[field];
+            }
+            return { data };
+          }
+
+          // Server-side enforcement: an OPERATOR account is only created when
+          // all six required profile fields pass validation, so an incomplete
+          // signup can never become a login-able email/password account.
+          const parsed = operatorProfileSchema.safeParse({
+            department: user.department,
+            specialtyTitle: user.specialtyTitle,
+            bmdcLicenseNumber: user.bmdcLicenseNumber,
+            consultationFeeBdt: user.consultationFeeBdt,
+            clinicAffiliation: user.clinicAffiliation,
+            city: user.city,
+          });
+
+          if (!parsed.success) {
+            const detail = parsed.error.issues[0]?.message ?? "complete all required fields";
+            throw new APIError("BAD_REQUEST", {
+              message: `Doctor/Operator registration requires complete profile details: ${detail}`,
+            });
+          }
+
+          return { data: { ...data, ...parsed.data } };
+        },
       },
       update: {
-        // Users must not change their own role through profile updates.
-        // Admin role changes happen server-side, bypassing this hook.
+        // Users must not change their role or operator credential/fee fields through
+        // profile updates. Admin changes and validated profile edits happen
+        // server-side, bypassing this hook.
         before: async (user) => {
           const { role: _ignoredRole, ...rest } = user;
+          for (const field of OPERATOR_PROFILE_FIELDS) {
+            delete rest[field];
+          }
           return { data: rest };
         },
       },

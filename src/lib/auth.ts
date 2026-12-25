@@ -5,6 +5,12 @@ import { env } from "../config/env.ts";
 import { operatorProfileSchema } from "./validation/operator.schema.ts";
 
 const PUBLIC_REGISTRATION_ROLES = ["PATIENT", "OPERATOR"] as const;
+const OPERATOR_STATUSES: Array<"PENDING" | "ACCEPTED" | "REJECTED" | "SUSPENDED"> = [
+  "PENDING",
+  "ACCEPTED",
+  "REJECTED",
+  "SUSPENDED",
+];
 
 // Operator-only profile fields stored on the Better Auth user document.
 const OPERATOR_PROFILE_FIELDS = [
@@ -14,6 +20,7 @@ const OPERATOR_PROFILE_FIELDS = [
   "consultationFeeBdt",
   "clinicAffiliation",
   "city",
+  "status",
 ] as const;
 
 function resolvePublicRole(
@@ -43,6 +50,8 @@ export const auth = betterAuth({
       consultationFeeBdt: { type: "number", required: false, input: true },
       clinicAffiliation: { type: "string", required: false, input: true },
       city: { type: "string", required: false, input: true },
+      // Review status is set by the server and must never be client-assignable.
+      status: { type: OPERATOR_STATUSES, required: false, input: false },
     },
   },
   emailAndPassword: {
@@ -89,7 +98,7 @@ export const auth = betterAuth({
             });
           }
 
-          return { data: { ...data, ...parsed.data } };
+          return { data: { ...data, ...parsed.data, status: "PENDING" } };
         },
       },
       update: {

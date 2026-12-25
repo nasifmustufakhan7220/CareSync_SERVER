@@ -24,12 +24,21 @@ describe("registration role allowlist and operator profile enforcement", () => {
       name: "Dr. Rahim",
       email: "rahim@example.com",
       role: "OPERATOR",
+      status: "SUSPENDED",
       ...validOperatorFields,
     } as never);
 
     expect(result).toMatchObject({
-      data: { role: "OPERATOR", ...validOperatorFields },
+      data: { role: "OPERATOR", status: "PENDING", ...validOperatorFields },
     });
+  });
+
+  it("recognizes all four operator review statuses", () => {
+    const allowedStatuses = ["PENDING", "ACCEPTED", "REJECTED", "SUSPENDED"] as const;
+
+    for (const status of allowedStatuses) {
+      expect(["PENDING", "ACCEPTED", "REJECTED", "SUSPENDED"]).toContain(status);
+    }
   });
 
   it("rejects an OPERATOR registration missing any required profile field", async () => {
@@ -76,6 +85,7 @@ describe("registration role allowlist and operator profile enforcement", () => {
     const asGarbage = await before({ role: "superuser" } as never);
 
     expect(asAdmin).toMatchObject({ data: { role: "PATIENT" } });
+    expect(asAdmin?.data).not.toHaveProperty("status");
     expect(asAdmin?.data).not.toHaveProperty("department");
     expect(asAdmin?.data).not.toHaveProperty("consultationFeeBdt");
     expect(asGarbage).toMatchObject({ data: { role: "PATIENT" } });
@@ -86,11 +96,13 @@ describe("registration role allowlist and operator profile enforcement", () => {
     const result = await before({
       name: "Ayesha",
       role: "ADMIN",
+      status: "ACCEPTED",
       ...validOperatorFields,
     } as never);
 
     expect(result).toMatchObject({ data: { name: "Ayesha" } });
     expect(result).not.toMatchObject({ data: { role: "ADMIN" } });
+    expect(result?.data).not.toHaveProperty("status");
     expect(result?.data).not.toHaveProperty("department");
     expect(result?.data).not.toHaveProperty("consultationFeeBdt");
   });

@@ -23,11 +23,27 @@ app.use(
   }),
 );
 
+// Friendly message shown when the session-check quota is exhausted.
+const sessionRateLimitMessage = "too many request and wait for  the 2 or more time";
+
+// Session checks (get-session) run on every page load, so they get their own,
+// larger quota instead of consuming the strict login/signup limit.
+const sessionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: sessionRateLimitMessage },
+});
+
+// Login/signup/OAuth requests keep the stricter 30-per-15-minutes limit.
+// get-session is excluded here because it is counted by sessionLimiter above.
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 30,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => req.path === "/get-session",
 });
 
 const apiLimiter = rateLimit({
@@ -37,6 +53,7 @@ const apiLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+app.use("/api/auth/get-session", sessionLimiter);
 app.use("/api/auth", authLimiter);
 app.all("/api/auth/*splat", toNodeHandler(auth));
 

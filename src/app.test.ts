@@ -47,3 +47,42 @@ describe("app hardening", () => {
     expect(lastStatus).toBe(429);
   }, 60_000);
 });
+
+describe("auth vs session rate limits", () => {
+  const sessionLimitMessage = "too many request and wait for  the 2 or more time";
+
+  it("counts get-session in its own 300-request quota and shows the friendly message at 429", async () => {
+    let lastStatus = 0;
+    for (let i = 0; i < 300; i++) {
+      const res = await request(app).get("/api/auth/get-session");
+      lastStatus = res.status;
+      expect(res.headers["ratelimit-limit"]).toBe("300");
+      if (res.status === 429) break;
+    }
+    // The 300th allowed request must still succeed (not eat the 30-request auth quota).
+    expect(lastStatus).toBe(200);
+
+    const limited = await request(app).get("/api/auth/get-session");
+    expect(limited.status).toBe(429);
+    expect(limited.headers["ratelimit-limit"]).toBe("300");
+    expect(limited.headers["retry-after"]).toBeDefined();
+    expect(limited.body).toEqual({ message: sessionLimitMessage });
+  }, 60_000);
+
+  it("still applies the separate 30-request login quota after session checks are exhausted", async () => {
+    let lastStatus = 0;
+    for (let i = 0; i < 30; i++) {
+      const res = await request(app).post("/api/auth/sign-in/email").send({});
+      lastStatus = res.status;
+      expect(res.headers["ratelimit-limit"]).toBe("30");
+      if (res.status === 429) break;
+    }
+    // Empty sign-in body is rejected by Better Auth with 400, not by the rate limiter.
+    expect(lastStatus).toBe(400);
+
+    const limited = await request(app).post("/api/auth/sign-in/email").send({});
+    expect(limited.status).toBe(429);
+    expect(limited.headers["ratelimit-limit"]).toBe("30");
+    expect(limited.text).not.toContain(sessionLimitMessage);
+  }, 60_000);
+});

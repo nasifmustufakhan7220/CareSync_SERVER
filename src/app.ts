@@ -1,12 +1,65 @@
-import express, { type Express, type Request, type Response } from 'express';
-import router from './routes/index.ts';
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
+import { toNodeHandler } from "better-auth/node";
+import helmet from "helmet";
+import cors from "cors";
+import { rateLimit } from "express-rate-limit";
+import { auth } from "./lib/auth.ts";
+import { env } from "./config/env.ts";
+import router from "./routes/index.ts";
 
 const app: Express = express();
 
-app.use('/api/v1', router);
+// Security response headers (CSP, clickjacking protection, etc.).
+app.use(helmet());
 
-app.get('/', (req: Request, res: Response) => {
-  res.send('Hello World!');
+// Explicit single-origin CORS allowlist from validated env config.
+app.use(
+  cors({
+    // Only the configured client origin is allowed; other origins get no CORS grant.
+    origin: (origin, callback) => {
+      callback(null, !origin || origin === env.CLIENT_URL);
+    },
+    credentials: true,
+  }),
+);
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+const apiLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+app.use("/api/auth", authLimiter);
+app.all("/api/auth/*splat", toNodeHandler(auth));
+
+app.use(express.json({ limit: "100kb" }));
+
+app.use("/api/v1", apiLimiter, router);
+
+app.get("/", (req: Request, res: Response) => {
+  res.send("Hello World!");
+});
+
+app.use("/api/v1", (req: Request, res: Response) => {
+  res.status(404).json({ message: "Not Found" });
+});
+
+// Global error handler: clients only see a safe generic message.
+// Malformed JSON bodies get 400; everything else is a generic 500.
+app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+  if (error instanceof SyntaxError && "body" in error) {
+    return res.status(400).json({ message: "Invalid JSON body" });
+  }
+  console.error(error);
+  return res.status(500).json({ message: "Internal Server Error" });
 });
 
 export default app;

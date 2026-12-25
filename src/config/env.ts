@@ -10,6 +10,8 @@ const envSchema = z.object({
   BETTER_AUTH_URL: z.url(),
   BETTER_AUTH_SECRET: z.string().trim().min(1),
   CLIENT_URL: z.url(),
+  GOOGLE_CLIENT_ID: z.string().trim().min(1),
+  GOOGLE_CLIENT_SECRET: z.string().trim().min(1),
 });
 
 export type Env = z.infer<typeof envSchema>;

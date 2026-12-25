@@ -3,12 +3,11 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { client, db } from "../config/db.ts";
 import { env } from "../config/env.ts";
 
-// At registration a user may only choose patient or operator.
-// "admin" is never self-assignable: the first admin is created directly
-// in the database, afterwards an admin changes roles server-side.
 const PUBLIC_REGISTRATION_ROLES = ["PATIENT", "OPERATOR"] as const;
 
-function resolvePublicRole(role: unknown): (typeof PUBLIC_REGISTRATION_ROLES)[number] {
+function resolvePublicRole(
+  role: unknown,
+): (typeof PUBLIC_REGISTRATION_ROLES)[number] {
   return role === "OPERATOR" ? "OPERATOR" : "PATIENT";
 }
 
@@ -30,6 +29,12 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
+  },
+  socialProviders: {
+    google: {
+      clientId: env.GOOGLE_CLIENT_ID,
+      clientSecret: env.GOOGLE_CLIENT_SECRET,
+    },
   },
   databaseHooks: {
     user: {

@@ -39,6 +39,12 @@ export const operatorProfileSchema = z.strictObject({
     .trim()
     .min(2, "City must be at least 2 characters")
     .max(100, "City is too long"),
+  imageUrl: z
+    .string()
+    .trim()
+    .url("Enter a valid profile image URL")
+    .or(z.literal(""))
+    .default(""),
 });
 
 export type OperatorProfileInput = z.infer<typeof operatorProfileSchema>;

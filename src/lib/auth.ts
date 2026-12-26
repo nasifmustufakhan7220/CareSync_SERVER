@@ -11,8 +11,14 @@ const OPERATOR_STATUSES: Array<"PENDING" | "ACCEPTED" | "REJECTED" | "SUSPENDED"
   "REJECTED",
   "SUSPENDED",
 ];
+const VERIFICATION_STATUSES: Array<"PENDING" | "VERIFIED" | "REJECTED"> = [
+  "PENDING",
+  "VERIFIED",
+  "REJECTED",
+];
+const DEFAULT_OPERATOR_AVAILABILITY = ["Saturday", "Monday", "Thursday"] as const;
 
-// Operator-only profile fields stored on the Better Auth user document.
+// Operator-only and server-managed fields stored on the Better Auth user document.
 const OPERATOR_PROFILE_FIELDS = [
   "department",
   "specialtyTitle",
@@ -20,6 +26,13 @@ const OPERATOR_PROFILE_FIELDS = [
   "consultationFeeBdt",
   "clinicAffiliation",
   "city",
+  "imageUrl",
+  "availability",
+  "isTopRated",
+  "verificationStatus",
+  "experienceYears",
+  "reviewCount",
+  "rating",
   "status",
 ] as const;
 
@@ -42,15 +55,26 @@ export const auth = betterAuth({
         defaultValue: "PATIENT",
         input: true,
       },
-      // Optional on the user document because Patients do not have them.
-      // The create hook below requires all six whenever role === "OPERATOR".
+      // Optional on the user document because Patients do not have these fields.
+      // The create hook requires the six profile fields for every Operator.
       department: { type: "string", required: false, input: true },
       specialtyTitle: { type: "string", required: false, input: true },
       bmdcLicenseNumber: { type: "string", required: false, input: true },
       consultationFeeBdt: { type: "number", required: false, input: true },
       clinicAffiliation: { type: "string", required: false, input: true },
       city: { type: "string", required: false, input: true },
-      // Review status is set by the server and must never be client-assignable.
+      // These defaults are assigned by the server, never by registration input.
+      imageUrl: { type: "string", required: false, input: false },
+      availability: { type: "string[]", required: false, input: false },
+      isTopRated: { type: "boolean", required: false, input: false },
+      verificationStatus: {
+        type: VERIFICATION_STATUSES,
+        required: false,
+        input: false,
+      },
+      experienceYears: { type: "number", required: false, input: false },
+      reviewCount: { type: "number", required: false, input: false },
+      rating: { type: "number", required: false, input: false },
       status: { type: OPERATOR_STATUSES, required: false, input: false },
     },
   },
@@ -80,8 +104,8 @@ export const auth = betterAuth({
           }
 
           // Server-side enforcement: an OPERATOR account is only created when
-          // all six required profile fields pass validation, so an incomplete
-          // signup can never become a login-able email/password account.
+          // all six required profile fields pass validation. The optional image
+          // URL is validated here and defaults to an empty string.
           const parsed = operatorProfileSchema.safeParse({
             department: user.department,
             specialtyTitle: user.specialtyTitle,
@@ -89,6 +113,7 @@ export const auth = betterAuth({
             consultationFeeBdt: user.consultationFeeBdt,
             clinicAffiliation: user.clinicAffiliation,
             city: user.city,
+            imageUrl: user.image ?? "",
           });
 
           if (!parsed.success) {
@@ -98,7 +123,19 @@ export const auth = betterAuth({
             });
           }
 
-          return { data: { ...data, ...parsed.data, status: "PENDING" } };
+          return {
+            data: {
+              ...data,
+              ...parsed.data,
+              availability: [...DEFAULT_OPERATOR_AVAILABILITY],
+              isTopRated: false,
+              verificationStatus: "PENDING",
+              experienceYears: 0,
+              reviewCount: 0,
+              rating: 1,
+              status: "PENDING",
+            },
+          };
         },
       },
       update: {

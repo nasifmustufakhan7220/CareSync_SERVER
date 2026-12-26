@@ -3,6 +3,7 @@ import featuredMedicalSpecialistsRoutes from "../modules/FeaturedMedicalSpeciali
 import allDoctorsRoutes from "../modules/AllDoctors/AllDoctor.routes.ts";
 import doctorDetailsRoutes from "../modules/DoctorDetails/DoctorDetails.routes.ts";
 import operatorSlotsRoutes from "../modules/ConsultationSlots/ConsultationSlot.routes.ts";
+import authTokenRoutes from "../modules/AuthToken/AuthToken.routes.ts";
 
 const router = Router();
 
@@ -10,5 +11,6 @@ router.use("/doctors", featuredMedicalSpecialistsRoutes);
 router.use("/all-doctors", allDoctorsRoutes);
 router.use("/all-doctors", doctorDetailsRoutes);
 router.use("/operator/slots", operatorSlotsRoutes);
+router.use("/auth", authTokenRoutes);
 
 export default router;

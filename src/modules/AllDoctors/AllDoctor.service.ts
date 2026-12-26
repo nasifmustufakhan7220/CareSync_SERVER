@@ -8,7 +8,8 @@ import {
   type AllDoctorsResponse,
 } from "./AllDoctor.model.ts";
 
-const ALL_DOCTORS_PUBLIC_FIELDS = {
+// Shared public allowlist used by both the All Doctors list and Doctor Details APIs.
+export const ALL_DOCTORS_PUBLIC_FIELDS = {
   _id: 1,
   name: 1,
   image: 1,
@@ -23,6 +24,13 @@ const ALL_DOCTORS_PUBLIC_FIELDS = {
   reviewCount: 1,
 } as const;
 
+// Eligibility rule confirmed in D-028 for every public doctor profile.
+export const PUBLIC_DOCTOR_ELIGIBILITY = {
+  role: "OPERATOR",
+  status: "ACCEPTED",
+  verificationStatus: "VERIFIED",
+} as const;
+
 function escapeRegex(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -32,11 +40,7 @@ function partialMatch(value: string) {
 }
 
 function buildDoctorFilter(query: AllDoctorsSearchQuery): Filter<AllDoctorDocument> {
-  const filter: Filter<AllDoctorDocument> = {
-    role: "OPERATOR",
-    status: "ACCEPTED",
-    verificationStatus: "VERIFIED",
-  };
+  const filter: Filter<AllDoctorDocument> = { ...PUBLIC_DOCTOR_ELIGIBILITY };
 
   if (query.department) {
     filter.department = partialMatch(query.department);

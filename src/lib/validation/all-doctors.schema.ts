@@ -53,3 +53,14 @@ export const allDoctorsSearchQuerySchema = z
   })
 
 export type AllDoctorsSearchQuery = z.infer<typeof allDoctorsSearchQuerySchema>
+
+// Path parameter for GET /api/v1/all-doctors/:id.
+// Restricted to MongoDB ObjectId hex format so untrusted values never reach
+// ObjectId construction or the database query.
+export const doctorIdParamSchema = z.strictObject({
+  id: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, "Doctor ID must be a 24-character hexadecimal ObjectId"),
+});
+
+export type DoctorIdParam = z.infer<typeof doctorIdParamSchema>;

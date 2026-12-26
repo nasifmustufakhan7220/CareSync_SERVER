@@ -16,6 +16,7 @@ export interface FeaturedMedicalSpecialistDocument {
   clinicAffiliation?: string;
   city?: string;
   consultationFeeBdt?: number;
+  experienceYears?: number;
   imageUrl?: string;
   rating?: number;
   reviewCount?: number;
@@ -30,6 +31,7 @@ export interface FeaturedMedicalSpecialistItem {
   clinicAffiliation: string | null;
   city: string | null;
   consultationFeeBdt: number | null;
+  experienceYears: number | null;
   rating: number;
   reviewCount: number;
   status: "ACCEPTED";
@@ -55,6 +57,12 @@ export function toFeaturedMedicalSpecialistItem(
     consultationFeeBdt:
       typeof doctor.consultationFeeBdt === "number" && Number.isFinite(doctor.consultationFeeBdt)
         ? doctor.consultationFeeBdt
+        : null,
+    experienceYears:
+      typeof doctor.experienceYears === "number" &&
+      Number.isInteger(doctor.experienceYears) &&
+      doctor.experienceYears >= 0
+        ? doctor.experienceYears
         : null,
     rating: typeof doctor.rating === "number" && Number.isFinite(doctor.rating) ? doctor.rating : 0,
     reviewCount:

@@ -33,6 +33,7 @@ export async function getFeaturedMedicalSpecialists(): Promise<FeaturedMedicalSp
           clinicAffiliation: 1,
           city: 1,
           consultationFeeBdt: 1,
+          experienceYears: 1,
           rating: 1,
           reviewCount: 1,
           status: 1,

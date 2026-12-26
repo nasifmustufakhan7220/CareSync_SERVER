@@ -1,0 +1,127 @@
+import { ObjectId } from "mongodb";
+
+import { db } from "../../config/db.ts";
+import { AppError } from "../../lib/errors.ts";
+import type { CreateConsultationSlotInput } from "../../lib/validation/consultation-slots.schema.ts";
+import {
+  toConsultationSlotResponse,
+  type ConsultationSlotDocument,
+  type ConsultationSlotResponse,
+} from "./ConsultationSlot.model.ts";
+
+// Better Auth stores users (including OPERATOR doctors) in the "user" collection.
+interface OperatorDoctorRecord {
+  _id: ObjectId;
+  name: string;
+  clinicAffiliation?: string;
+}
+
+// Run once when the server starts. This index makes the overlap check fast.
+export async function ensureConsultationSlotIndexes(): Promise<void> {
+  await db.collection<ConsultationSlotDocument>("consultationSlots").createIndex(
+    { doctorId: 1, date: 1, startTime: 1, endTime: 1 },
+    { name: "consultation_slots_doctor_date_range" },
+  );
+}
+
+// Returns today's date and current time in Asia/Dhaka, for example { date: "2026-12-26", time: "14:30" }.
+function getDhakaNow(): { date: string; time: string } {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Dhaka",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+
+  const values: Record<string, string> = {};
+  for (const part of parts) {
+    values[part.type] = part.value;
+  }
+
+  return {
+    date: `${values.year}-${values.month}-${values.day}`,
+    time: `${values.hour}:${values.minute}`,
+  };
+}
+
+export async function createConsultationSlot(
+  operatorUserId: string,
+  input: CreateConsultationSlotInput,
+): Promise<ConsultationSlotResponse> {
+  // Step 1: the user ID comes from the verified JWT, so it must be a valid ObjectId.
+  if (!ObjectId.isValid(operatorUserId)) {
+    throw new AppError(401, "Unauthorized");
+  }
+  const operatorId = new ObjectId(operatorUserId);
+
+  // Step 2 (D-020): past slots are not allowed. Dhaka time is used for every slot.
+  const now = getDhakaNow();
+  if (input.date < now.date || (input.date === now.date && input.startTime <= now.time)) {
+    throw new AppError(409, "Cannot create a consultation slot in the past");
+  }
+
+  // Step 3: find this operator's doctor record in the "user" collection.
+  // Only _id, name and clinicAffiliation are read (never password or email).
+  const operator = await db
+    .collection<OperatorDoctorRecord>("user")
+    .findOne(
+      { _id: operatorId, role: "OPERATOR" },
+      { projection: { _id: 1, name: 1, clinicAffiliation: 1 } },
+    );
+
+  if (!operator) {
+    throw new AppError(403, "No linked doctor profile found for this operator");
+  }
+
+  const doctorName = operator.name?.trim() ?? "";
+  const clinicAffiliation = operator.clinicAffiliation?.trim() ?? "";
+  if (!doctorName || !clinicAffiliation) {
+    throw new AppError(
+      403,
+      "Operator doctor profile is missing required clinic information",
+    );
+  }
+
+  // Step 4 (D-020): for the same doctor and date, reject overlapping [start, end) ranges.
+  // Adjacent slots are allowed because these comparisons are strict (< and >).
+  const overlappingCount = await db
+    .collection<ConsultationSlotDocument>("consultationSlots")
+    .countDocuments(
+      {
+        doctorId: operator._id,
+        date: input.date,
+        startTime: { $lt: input.endTime },
+        endTime: { $gt: input.startTime },
+      },
+      { limit: 1 },
+    );
+
+  if (overlappingCount > 0) {
+    throw new AppError(409, "Slot overlaps an existing consultation slot");
+  }
+
+  // Step 5: build and save the slot. Doctor, clinic and operator IDs all come
+  // from the server, never from the request body.
+  const timestamp = new Date();
+  const slot: ConsultationSlotDocument = {
+    _id: new ObjectId(),
+    doctorId: operator._id,
+    doctorName,
+    clinicAffiliation,
+    date: input.date,
+    startTime: input.startTime,
+    endTime: input.endTime,
+    consultationFee: input.consultationFee,
+    consultationMode: input.consultationMode,
+    createdBy: { operatorId },
+    status: "Available",
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+
+  await db.collection<ConsultationSlotDocument>("consultationSlots").insertOne(slot);
+  return toConsultationSlotResponse(slot);
+}

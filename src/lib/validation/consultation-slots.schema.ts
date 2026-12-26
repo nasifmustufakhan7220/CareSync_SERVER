@@ -1,0 +1,41 @@
+import { z } from "zod";
+
+// Slot dates and times are stored as plain strings in Asia/Dhaka (D-020).
+const dateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must use YYYY-MM-DD format")
+  .refine((value) => {
+    const [year, month, day] = value.split("-").map(Number);
+    const parsed = new Date(Date.UTC(year, month - 1, day));
+    return (
+      parsed.getUTCFullYear() === year &&
+      parsed.getUTCMonth() === month - 1 &&
+      parsed.getUTCDate() === day
+    );
+  }, "Date must be a real calendar date");
+
+const timeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must use HH:mm format");
+
+// Strict object: the client may send ONLY these five fields. Any identity or
+// relationship field (doctorId, doctorName, clinicAffiliation, operatorId,
+// role, status, ...) is rejected before the handler runs.
+export const createConsultationSlotSchema = z
+  .strictObject({
+    date: dateSchema,
+    startTime: timeSchema,
+    endTime: timeSchema,
+    consultationFee: z
+      .number()
+      .int("Consultation fee must be a whole number of BDT")
+      .min(1, "Consultation fee must be at least 1 BDT")
+      .max(100000, "Consultation fee must be at most 100000 BDT"),
+    consultationMode: z.enum(["IN_PERSON", "ONLINE"]),
+  })
+  .refine((slot) => slot.endTime > slot.startTime, {
+    path: ["endTime"],
+    message: "End time must be after start time",
+  });
+
+export type CreateConsultationSlotInput = z.infer<typeof createConsultationSlotSchema>;

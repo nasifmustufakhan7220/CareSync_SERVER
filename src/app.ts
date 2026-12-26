@@ -5,6 +5,7 @@ import cors from "cors";
 import { rateLimit } from "express-rate-limit";
 import { auth } from "./lib/auth.ts";
 import { env } from "./config/env.ts";
+import { AppError } from "./lib/errors.ts";
 import router from "./routes/index.ts";
 
 const app: Express = express();
@@ -69,11 +70,15 @@ app.use("/api/v1", (req: Request, res: Response) => {
   res.status(404).json({ message: "Not Found" });
 });
 
-// Global error handler: clients only see a safe generic message.
-// Malformed JSON bodies get 400; everything else is a generic 500.
+// Global error handler: clients only see safe messages.
+// Malformed JSON bodies get 400, expected business failures get their AppError status,
+// and everything else is a generic 500.
 app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
   if (error instanceof SyntaxError && "body" in error) {
     return res.status(400).json({ message: "Invalid JSON body" });
+  }
+  if (error instanceof AppError) {
+    return res.status(error.statusCode).json({ message: error.message });
   }
   console.error(error);
   return res.status(500).json({ message: "Internal Server Error" });

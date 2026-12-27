@@ -10,6 +10,10 @@ import router from "./routes/index.ts";
 
 const app: Express = express();
 
+// Vercel sits in front of the app as one proxy, so trust its X-Forwarded-For
+// header. Without this, every user shares the proxy IP and one rate-limit bucket.
+app.set("trust proxy", 1);
+
 // Security response headers (CSP, clickjacking protection, etc.).
 app.use(helmet());
 

@@ -43,3 +43,18 @@ export type CreateConsultationSlotInput = z.infer<typeof createConsultationSlotS
 // The operator slot-list endpoint does not accept query parameters.
 // In particular, doctorId/operatorId cannot be supplied to select another user's slots.
 export const listOperatorConsultationSlotsQuerySchema = z.strictObject({});
+
+// Query for the public GET /api/v1/slots endpoint (D-036).
+// Only doctorId is accepted. It must be a MongoDB ObjectId hex string, so untrusted
+// values (objects such as { "$gt": "" }, arrays from repeated parameters, or other
+// strings) never reach ObjectId construction or the database query.
+// Any other query parameter is rejected by the strict object.
+export const listPublicConsultationSlotsQuerySchema = z.strictObject({
+  doctorId: z
+    .string()
+    .regex(/^[a-f\d]{24}$/i, "Doctor ID must be a 24-character hexadecimal ObjectId"),
+});
+
+export type ListPublicConsultationSlotsQuery = z.infer<
+  typeof listPublicConsultationSlotsQuerySchema
+>;

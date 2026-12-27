@@ -34,7 +34,7 @@ export async function ensureConsultationSlotIndexes(): Promise<void> {
 }
 
 // Returns today's date and current time in Asia/Dhaka, for example { date: "2026-12-26", time: "14:30" }.
-function getDhakaNow(): { date: string; time: string } {
+export function getDhakaNow(): { date: string; time: string } {
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Asia/Dhaka",
     year: "numeric",

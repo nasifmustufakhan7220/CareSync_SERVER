@@ -22,6 +22,9 @@ interface OperatorDoctorRecord {
 // D-030: operator statuses that may view their own slot list.
 const SLOT_LIST_ALLOWED_STATUSES: readonly string[] = ["PENDING", "ACCEPTED"];
 
+// D-031 / D-034: operator statuses that may create slots (explicit allowlist).
+const SLOT_CREATE_ALLOWED_STATUSES: readonly string[] = ["PENDING", "ACCEPTED"];
+
 // Run once when the server starts. This index makes the overlap check fast.
 export async function ensureConsultationSlotIndexes(): Promise<void> {
   await db.collection<ConsultationSlotDocument>("consultationSlots").createIndex(
@@ -63,25 +66,27 @@ export async function createConsultationSlot(
   }
   const operatorId = new ObjectId(operatorUserId);
 
-  // Step 2 (D-020): past slots are not allowed. Dhaka time is used for every slot.
-  const now = getDhakaNow();
-  if (input.date < now.date || (input.date === now.date && input.startTime <= now.time)) {
-    throw new AppError(409, "Cannot create a consultation slot in the past");
-  }
-
-  // Step 3: find this operator's doctor record in the "user" collection.
-  // Only _id, name and clinicAffiliation are read (never password or email).
+  // Step 2: find this operator's doctor record in the "user" collection (D-029).
+  // Only _id, name, clinicAffiliation and status are read (never password or email).
   const operator = await db
     .collection<OperatorDoctorRecord>("user")
     .findOne(
       { _id: operatorId, role: "OPERATOR" },
-      { projection: { _id: 1, name: 1, clinicAffiliation: 1 } },
+      { projection: { _id: 1, name: 1, clinicAffiliation: 1, status: 1 } },
     );
 
   if (!operator) {
     throw new AppError(403, "No linked doctor profile found for this operator");
   }
 
+  // Step 3 (D-031, D-033, D-034, D-035): operator status authorization.
+  // Only PENDING and ACCEPTED may create slots. REJECTED, SUSPENDED, and any
+  // missing or unknown status are blocked with the same 403 response.
+  if (!operator.status || !SLOT_CREATE_ALLOWED_STATUSES.includes(operator.status)) {
+    throw new AppError(403, "Your operator account is not eligible to create slots.");
+  }
+
+  // Step 4: doctor profile eligibility (name and clinic are required).
   const doctorName = operator.name?.trim() ?? "";
   const clinicAffiliation = operator.clinicAffiliation?.trim() ?? "";
   if (!doctorName || !clinicAffiliation) {
@@ -91,7 +96,13 @@ export async function createConsultationSlot(
     );
   }
 
-  // Step 4 (D-020): for the same doctor and date, reject overlapping [start, end) ranges.
+  // Step 5a (D-020): past slots are not allowed. Dhaka time is used for every slot.
+  const now = getDhakaNow();
+  if (input.date < now.date || (input.date === now.date && input.startTime <= now.time)) {
+    throw new AppError(409, "Cannot create a consultation slot in the past");
+  }
+
+  // Step 5b (D-020): for the same doctor and date, reject overlapping [start, end) ranges.
   // Adjacent slots are allowed because these comparisons are strict (< and >).
   const overlappingCount = await db
     .collection<ConsultationSlotDocument>("consultationSlots")
@@ -109,7 +120,7 @@ export async function createConsultationSlot(
     throw new AppError(409, "Slot overlaps an existing consultation slot");
   }
 
-  // Step 5: build and save the slot. Doctor, clinic and operator IDs all come
+  // Step 6: build and save the slot. Doctor, clinic and operator IDs all come
   // from the server, never from the request body.
   const timestamp = new Date();
   const slot: ConsultationSlotDocument = {

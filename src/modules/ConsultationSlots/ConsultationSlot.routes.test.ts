@@ -68,6 +68,7 @@ beforeEach(() => {
     _id: operatorId,
     name: "Dr. Example",
     clinicAffiliation: "Example Hospital",
+    status: "ACCEPTED",
     email: "private@example.com",
     password: "private-hash",
   });
@@ -89,7 +90,7 @@ describe("POST /api/v1/operator/slots", () => {
     expect(mongoMocks.collection).toHaveBeenCalledWith("consultationSlots");
     expect(mongoMocks.findOne).toHaveBeenCalledWith(
       { _id: operatorId, role: "OPERATOR" },
-      { projection: { _id: 1, name: 1, clinicAffiliation: 1 } },
+      { projection: { _id: 1, name: 1, clinicAffiliation: 1, status: 1 } },
     );
     expect(mongoMocks.countDocuments).toHaveBeenCalledWith(
       {
@@ -143,6 +144,7 @@ describe("POST /api/v1/operator/slots", () => {
       _id: secondOperatorId,
       name: "Dr. Second",
       clinicAffiliation: "Second Clinic",
+      status: "ACCEPTED",
     });
 
     const token = await operatorToken(secondOperatorId.toHexString());
@@ -267,6 +269,7 @@ describe("POST /api/v1/operator/slots", () => {
       _id: operatorId,
       name: "Dr. Example",
       clinicAffiliation: "",
+      status: "ACCEPTED",
     });
     const noClinic = await request(app)
       .post("/api/v1/operator/slots")
@@ -311,6 +314,73 @@ describe("POST /api/v1/operator/slots", () => {
 
     expect(response.body).toEqual({ message: "Internal Server Error" });
     expect(response.text).not.toContain("secret db failure details");
+  });
+
+  // D-031, D-033, D-034, D-035: operator status authorization for slot creation.
+  function mockCreatingOperator(status?: string) {
+    mongoMocks.findOne.mockResolvedValue({
+      _id: operatorId,
+      name: "Dr. Example",
+      clinicAffiliation: "Example Hospital",
+      status,
+    });
+  }
+
+  const notEligibleMessage = "Your operator account is not eligible to create slots.";
+
+  it.each(["PENDING", "ACCEPTED"])(
+    "allows a %s operator to create a slot (D-031, D-034)",
+    async (status) => {
+      mockCreatingOperator(status);
+      const token = await operatorToken();
+
+      const response = await request(app)
+        .post("/api/v1/operator/slots")
+        .set("Authorization", `Bearer ${token}`)
+        .send(validBody)
+        .expect(201);
+
+      expect(mongoMocks.insertOne).toHaveBeenCalledTimes(1);
+      expect(response.body.doctorId).toBe(operatorId.toHexString());
+      expect(response.body.status).toBe("Available");
+    },
+  );
+
+  it.each([
+    ["REJECTED", "REJECTED"],
+    ["SUSPENDED", "SUSPENDED"],
+    ["missing", undefined],
+    ["unknown", "SOMETHING_ELSE"],
+  ])(
+    "blocks an operator with %s status with 403 and inserts nothing (D-033, D-034, D-035)",
+    async (_label, status) => {
+      mockCreatingOperator(status);
+      const token = await operatorToken();
+
+      const response = await request(app)
+        .post("/api/v1/operator/slots")
+        .set("Authorization", `Bearer ${token}`)
+        .send(validBody)
+        .expect(403);
+
+      expect(response.body).toEqual({ message: notEligibleMessage });
+      expect(mongoMocks.countDocuments).not.toHaveBeenCalled();
+      expect(mongoMocks.insertOne).not.toHaveBeenCalled();
+    },
+  );
+
+  it("checks operator status before slot business rules: blocked + past date gives 403, not 409", async () => {
+    mockCreatingOperator("SUSPENDED");
+    const token = await operatorToken();
+
+    const response = await request(app)
+      .post("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ ...validBody, date: "2020-01-01" })
+      .expect(403);
+
+    expect(response.body).toEqual({ message: notEligibleMessage });
+    expect(mongoMocks.insertOne).not.toHaveBeenCalled();
   });
 });
 

@@ -13,6 +13,8 @@ const mongoMocks = vi.hoisted(() => ({
   countDocuments: vi.fn(),
   insertOne: vi.fn(),
   createIndex: vi.fn(),
+  find: vi.fn(),
+  toArray: vi.fn(),
 }));
 
 vi.mock("../../config/db.ts", () => ({
@@ -50,12 +52,17 @@ beforeEach(() => {
     if (name === "user") {
       return { findOne: mongoMocks.findOne };
     }
+
     return {
+      findOne: mongoMocks.findOne,
       countDocuments: mongoMocks.countDocuments,
       insertOne: mongoMocks.insertOne,
       createIndex: mongoMocks.createIndex,
+      find: mongoMocks.find,
     };
   });
+
+  mongoMocks.find.mockReturnValue({ toArray: mongoMocks.toArray });
 
   mongoMocks.findOne.mockResolvedValue({
     _id: operatorId,
@@ -66,6 +73,7 @@ beforeEach(() => {
   });
   mongoMocks.countDocuments.mockResolvedValue(0);
   mongoMocks.insertOne.mockResolvedValue({ acknowledged: true });
+  mongoMocks.toArray.mockResolvedValue([]);
 });
 
 describe("POST /api/v1/operator/slots", () => {
@@ -303,5 +311,164 @@ describe("POST /api/v1/operator/slots", () => {
 
     expect(response.body).toEqual({ message: "Internal Server Error" });
     expect(response.text).not.toContain("secret db failure details");
+  });
+});
+
+describe("GET /api/v1/operator/slots", () => {
+  const ownSlot = {
+    _id: new ObjectId("65a000000000000000000099"),
+    doctorId: operatorId,
+    doctorName: "Dr. Example",
+    clinicAffiliation: "Example Hospital",
+    date: futureDate,
+    startTime: "10:00",
+    endTime: "11:00",
+    consultationFee: 1500,
+    consultationMode: "IN_PERSON" as const,
+    createdBy: { operatorId },
+    status: "Available" as const,
+    createdAt: new Date("2026-12-26T00:00:00.000Z"),
+    updatedAt: new Date("2026-12-26T00:00:00.000Z"),
+  };
+
+  it("returns only the authenticated operator's own slots with actual stored fields", async () => {
+    mongoMocks.toArray.mockResolvedValue([ownSlot]);
+    const token = await operatorToken();
+
+    const response = await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    expect(mongoMocks.findOne).toHaveBeenCalledWith(
+      { _id: operatorId, role: "OPERATOR" },
+      { projection: { _id: 1 } },
+    );
+    expect(mongoMocks.find).toHaveBeenCalledWith(
+      { doctorId: operatorId },
+      {
+        projection: {
+          _id: 1,
+          doctorId: 1,
+          doctorName: 1,
+          clinicAffiliation: 1,
+          date: 1,
+          startTime: 1,
+          endTime: 1,
+          consultationFee: 1,
+          consultationMode: 1,
+          status: 1,
+          createdAt: 1,
+          updatedAt: 1,
+        },
+        sort: { date: 1, startTime: 1 },
+      },
+    );
+    expect(response.body).toEqual({
+      items: [
+        {
+          id: ownSlot._id.toHexString(),
+          doctorId: operatorId.toHexString(),
+          doctorName: "Dr. Example",
+          clinicAffiliation: "Example Hospital",
+          date: futureDate,
+          startTime: "10:00",
+          endTime: "11:00",
+          consultationFee: 1500,
+          consultationMode: "IN_PERSON",
+          status: "Available",
+          createdAt: "2026-12-26T00:00:00.000Z",
+          updatedAt: "2026-12-26T00:00:00.000Z",
+        },
+      ],
+      total: 1,
+    });
+    expect(response.body.items[0]).not.toHaveProperty("createdBy");
+  });
+
+  it("returns an empty list when the operator has no slots", async () => {
+    mongoMocks.toArray.mockResolvedValue([]);
+    const token = await operatorToken();
+
+    const response = await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    expect(response.body).toEqual({ items: [], total: 0 });
+  });
+
+  it("rejects unauthenticated and invalid-token requests", async () => {
+    await request(app).get("/api/v1/operator/slots").expect(401, { message: "Unauthorized" });
+    await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", "Bearer not-a-real-jwt")
+      .expect(401, { message: "Unauthorized" });
+
+    expect(mongoMocks.find).not.toHaveBeenCalled();
+  });
+
+  it("rejects an expired JWT", async () => {
+    const response = await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${await expiredOperatorToken()}`)
+      .expect(401);
+
+    expect(response.body).toEqual({ message: "Unauthorized" });
+    expect(mongoMocks.find).not.toHaveBeenCalled();
+  });
+
+  it("rejects Patient and Admin roles (Operator-only route)", async () => {
+    const patientToken = await signAuthToken({
+      userId: operatorId.toHexString(),
+      role: "PATIENT",
+    });
+    const adminToken = await signAuthToken({
+      userId: operatorId.toHexString(),
+      role: "ADMIN",
+    });
+
+    await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${patientToken}`)
+      .expect(403, { message: "Forbidden" });
+
+    await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .expect(403, { message: "Forbidden" });
+
+    expect(mongoMocks.find).not.toHaveBeenCalled();
+  });
+
+  it("rejects client-supplied operatorId/doctorId query manipulation", async () => {
+    const token = await operatorToken();
+    const otherDoctorId = new ObjectId().toHexString();
+
+    const response = await request(app)
+      .get("/api/v1/operator/slots")
+      .query({ doctorId: otherDoctorId, operatorId: otherDoctorId })
+      .set("Authorization", `Bearer ${token}`)
+      .expect(422);
+
+    expect(response.body.message).toBe("Validation failed");
+    expect(Array.isArray(response.body.issues)).toBe(true);
+    expect(response.body.issues.length).toBeGreaterThan(0);
+    expect(mongoMocks.find).not.toHaveBeenCalled();
+  });
+
+  it("returns 403 when the operator has no linked doctor record", async () => {
+    mongoMocks.findOne.mockResolvedValueOnce(null);
+    const token = await operatorToken();
+
+    const response = await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(403);
+
+    expect(response.body).toEqual({
+      message: "No linked doctor profile found for this operator",
+    });
+    expect(mongoMocks.find).not.toHaveBeenCalled();
   });
 });

@@ -5,8 +5,10 @@ import { AppError } from "../../lib/errors.ts";
 import type { CreateConsultationSlotInput } from "../../lib/validation/consultation-slots.schema.ts";
 import {
   toConsultationSlotResponse,
+  toOperatorConsultationSlotListItem,
   type ConsultationSlotDocument,
   type ConsultationSlotResponse,
+  type OperatorConsultationSlotsResponse,
 } from "./ConsultationSlot.model.ts";
 
 // Better Auth stores users (including OPERATOR doctors) in the "user" collection.
@@ -124,4 +126,54 @@ export async function createConsultationSlot(
 
   await db.collection<ConsultationSlotDocument>("consultationSlots").insertOne(slot);
   return toConsultationSlotResponse(slot);
+}
+
+// Projection for the operator's slot list: only the approved public fields.
+// createdBy and any other internal fields are never read or returned.
+const OPERATOR_SLOT_LIST_PROJECTION = {
+  _id: 1,
+  doctorId: 1,
+  doctorName: 1,
+  clinicAffiliation: 1,
+  date: 1,
+  startTime: 1,
+  endTime: 1,
+  consultationFee: 1,
+  consultationMode: 1,
+  status: 1,
+  createdAt: 1,
+  updatedAt: 1,
+} as const;
+
+export async function getOperatorConsultationSlots(
+  operatorUserId: string,
+): Promise<OperatorConsultationSlotsResponse> {
+  // Identity comes only from the verified JWT, never from query parameters.
+  if (!ObjectId.isValid(operatorUserId)) {
+    throw new AppError(401, "Unauthorized");
+  }
+  const operatorId = new ObjectId(operatorUserId);
+
+  // Resolve the operator's linked doctor from the "user" collection using the
+  // same relationship as slot creation: the operator's own user _id is doctorId.
+  const operator = await db
+    .collection<OperatorDoctorRecord>("user")
+    .findOne({ _id: operatorId, role: "OPERATOR" }, { projection: { _id: 1 } });
+
+  if (!operator) {
+    throw new AppError(403, "No linked doctor profile found for this operator");
+  }
+
+  // Only slots whose doctorId equals this operator's _id can be read.
+  const slots = await db
+    .collection<ConsultationSlotDocument>("consultationSlots")
+    .find(
+      { doctorId: operator._id },
+      { projection: OPERATOR_SLOT_LIST_PROJECTION, sort: { date: 1, startTime: 1 } },
+    )
+    .toArray();
+
+  // An operator with no slots gets an empty list, not an error.
+  const items = slots.map(toOperatorConsultationSlotListItem);
+  return { items, total: items.length };
 }

@@ -39,3 +39,7 @@ export const createConsultationSlotSchema = z
   });
 
 export type CreateConsultationSlotInput = z.infer<typeof createConsultationSlotSchema>;
+
+// The operator slot-list endpoint does not accept query parameters.
+// In particular, doctorId/operatorId cannot be supplied to select another user's slots.
+export const listOperatorConsultationSlotsQuerySchema = z.strictObject({});

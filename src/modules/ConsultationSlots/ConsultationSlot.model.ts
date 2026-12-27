@@ -64,3 +64,46 @@ export function toConsultationSlotResponse(
     updatedAt: slot.updatedAt.toISOString(),
   };
 }
+
+// Public list response contains only fields needed by the Operator dashboard.
+// MongoDB ObjectIds and Dates are converted to JSON-safe strings.
+export interface OperatorConsultationSlotListItem {
+  id: string;
+  doctorId: string;
+  doctorName: string;
+  clinicAffiliation: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  consultationFee: number;
+  consultationMode: ConsultationMode;
+  status: ConsultationSlotStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// `items` follow the existing list API convention; `total` is their count.
+// Each item includes its actual status, so the client can calculate status counts.
+export interface OperatorConsultationSlotsResponse {
+  items: OperatorConsultationSlotListItem[];
+  total: number;
+}
+
+export function toOperatorConsultationSlotListItem(
+  slot: ConsultationSlotDocument,
+): OperatorConsultationSlotListItem {
+  return {
+    id: slot._id.toString(),
+    doctorId: slot.doctorId.toString(),
+    doctorName: slot.doctorName,
+    clinicAffiliation: slot.clinicAffiliation,
+    date: slot.date,
+    startTime: slot.startTime,
+    endTime: slot.endTime,
+    consultationFee: slot.consultationFee,
+    consultationMode: slot.consultationMode,
+    status: slot.status,
+    createdAt: slot.createdAt.toISOString(),
+    updatedAt: slot.updatedAt.toISOString(),
+  };
+}

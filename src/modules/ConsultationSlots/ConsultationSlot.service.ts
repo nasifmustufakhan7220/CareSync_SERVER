@@ -16,7 +16,11 @@ interface OperatorDoctorRecord {
   _id: ObjectId;
   name: string;
   clinicAffiliation?: string;
+  status?: string;
 }
+
+// D-030: operator statuses that may view their own slot list.
+const SLOT_LIST_ALLOWED_STATUSES: readonly string[] = ["PENDING", "ACCEPTED"];
 
 // Run once when the server starts. This index makes the overlap check fast.
 export async function ensureConsultationSlotIndexes(): Promise<void> {
@@ -154,14 +158,20 @@ export async function getOperatorConsultationSlots(
   }
   const operatorId = new ObjectId(operatorUserId);
 
-  // Resolve the operator's linked doctor from the "user" collection using the
-  // same relationship as slot creation: the operator's own user _id is doctorId.
+  // Resolve the operator's linked doctor from the "user" collection (D-029):
+  // the operator's own user _id is doctorId. Only _id and status are read.
   const operator = await db
     .collection<OperatorDoctorRecord>("user")
-    .findOne({ _id: operatorId, role: "OPERATOR" }, { projection: { _id: 1 } });
+    .findOne({ _id: operatorId, role: "OPERATOR" }, { projection: { _id: 1, status: 1 } });
 
   if (!operator) {
     throw new AppError(403, "No linked doctor profile found for this operator");
+  }
+
+  // D-030 / D-032: only PENDING and ACCEPTED operators may view their slots.
+  // REJECTED, SUSPENDED (and any missing or unknown status) are blocked.
+  if (!operator.status || !SLOT_LIST_ALLOWED_STATUSES.includes(operator.status)) {
+    throw new AppError(403, "Your operator account is not eligible to access slots.");
   }
 
   // Only slots whose doctorId equals this operator's _id can be read.

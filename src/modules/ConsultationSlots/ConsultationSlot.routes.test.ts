@@ -331,6 +331,15 @@ describe("GET /api/v1/operator/slots", () => {
     updatedAt: new Date("2026-12-26T00:00:00.000Z"),
   };
 
+  // D-030: the GET tests use an ACCEPTED operator unless a test says otherwise.
+  function mockOperatorStatus(status?: string) {
+    mongoMocks.findOne.mockResolvedValue({ _id: operatorId, status });
+  }
+
+  beforeEach(() => {
+    mockOperatorStatus("ACCEPTED");
+  });
+
   it("returns only the authenticated operator's own slots with actual stored fields", async () => {
     mongoMocks.toArray.mockResolvedValue([ownSlot]);
     const token = await operatorToken();
@@ -342,7 +351,7 @@ describe("GET /api/v1/operator/slots", () => {
 
     expect(mongoMocks.findOne).toHaveBeenCalledWith(
       { _id: operatorId, role: "OPERATOR" },
-      { projection: { _id: 1 } },
+      { projection: { _id: 1, status: 1 } },
     );
     expect(mongoMocks.find).toHaveBeenCalledWith(
       { doctorId: operatorId },
@@ -470,5 +479,72 @@ describe("GET /api/v1/operator/slots", () => {
       message: "No linked doctor profile found for this operator",
     });
     expect(mongoMocks.find).not.toHaveBeenCalled();
+  });
+
+  it.each(["PENDING", "ACCEPTED"])(
+    "allows a %s operator to view their own slots (D-030)",
+    async (status) => {
+      mockOperatorStatus(status);
+      mongoMocks.toArray.mockResolvedValue([ownSlot]);
+      const token = await operatorToken();
+
+      const response = await request(app)
+        .get("/api/v1/operator/slots")
+        .set("Authorization", `Bearer ${token}`)
+        .expect(200);
+
+      expect(mongoMocks.find).toHaveBeenCalledWith(
+        { doctorId: operatorId },
+        expect.any(Object),
+      );
+      expect(response.body.total).toBe(1);
+      expect(response.body.items[0].doctorId).toBe(operatorId.toHexString());
+    },
+  );
+
+  it.each(["REJECTED", "SUSPENDED"])(
+    "blocks a %s operator with 403 and never queries slots (D-030, D-032)",
+    async (status) => {
+      mockOperatorStatus(status);
+      const token = await operatorToken();
+
+      const response = await request(app)
+        .get("/api/v1/operator/slots")
+        .set("Authorization", `Bearer ${token}`)
+        .expect(403);
+
+      expect(response.body).toEqual({
+        message: "Your operator account is not eligible to access slots.",
+      });
+      expect(mongoMocks.find).not.toHaveBeenCalled();
+    },
+  );
+
+  it("blocks an operator with a missing or unknown status (allowlist)", async () => {
+    const token = await operatorToken();
+
+    for (const status of [undefined, "SOMETHING_ELSE"]) {
+      mockOperatorStatus(status);
+
+      await request(app)
+        .get("/api/v1/operator/slots")
+        .set("Authorization", `Bearer ${token}`)
+        .expect(403, { message: "Your operator account is not eligible to access slots." });
+    }
+
+    expect(mongoMocks.find).not.toHaveBeenCalled();
+  });
+
+  it("handles database errors with a safe 500 response", async () => {
+    mongoMocks.toArray.mockRejectedValueOnce(new Error("secret db failure details"));
+    const token = await operatorToken();
+
+    const response = await request(app)
+      .get("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${token}`)
+      .expect(500);
+
+    expect(response.body).toEqual({ message: "Internal Server Error" });
+    expect(response.text).not.toContain("secret db failure details");
   });
 });

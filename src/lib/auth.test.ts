@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { auth, getPasswordRuleError } from "./auth.ts";
+
+// Departments live in MongoDB; here only "Cardiology" exists.
+vi.mock("../modules/Departments/Departments.service.ts", () => ({
+  departmentExists: async (name: string) => name === "Cardiology",
+}));
 
 const hooks = auth.options.databaseHooks?.user;
 

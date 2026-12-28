@@ -1,19 +1,11 @@
 import { z } from "zod";
 
-// Six departments confirmed by D-013 and the assignment PDF.
-export const DEPARTMENTS = [
-  "Cardiology",
-  "Neurology",
-  "Pediatrics",
-  "Dermatology",
-  "Orthopedics",
-  "General Medicine",
-] as const;
-
 // Server-side allowlist for the extra fields required when registering as an Operator.
 // Patients do not have these fields; the auth database hook enforces them for OPERATOR.
 export const operatorProfileSchema = z.strictObject({
-  department: z.enum(DEPARTMENTS, { message: "Select a department" }),
+  // Departments are managed by the admin (D-013), so the name is checked against
+  // the database by departmentExists() after this schema passes.
+  department: z.string().trim().min(1, "Select a department").max(60, "Select a department"),
   specialtyTitle: z
     .string()
     .trim()

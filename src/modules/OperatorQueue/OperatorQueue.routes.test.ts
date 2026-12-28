@@ -17,6 +17,11 @@ const mongoMocks = vi.hoisted(() => ({
   findOne: vi.fn(),
 }));
 
+// Prescriptions have their own tests; here no appointment has one.
+vi.mock("../Prescriptions/Prescriptions.service.ts", () => ({
+  getPrescribedAppointmentIds: async () => new Set<string>(),
+}));
+
 vi.mock("../../config/db.ts", () => ({
   db: { collection: mongoMocks.collection },
   client: {},
@@ -99,6 +104,7 @@ describe("GET /api/v1/operator/queue", () => {
         // Copied exactly as stored, not translated.
         bookingStatus: "Pending",
         paymentStatus: "Unpaid",
+        hasPrescription: false,
       },
     ]);
   });

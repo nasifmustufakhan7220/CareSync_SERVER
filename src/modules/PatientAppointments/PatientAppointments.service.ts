@@ -9,6 +9,7 @@ import {
   releaseExpiredBookings,
 } from "../Payments/Payments.service.ts";
 import { getStarsByAppointment } from "../Reviews/Reviews.service.ts";
+import { getPrescribedAppointmentIds } from "../Prescriptions/Prescriptions.service.ts";
 
 // Stored booking values (D-009, D-010). Written by Booking.service.ts.
 const CANCELLABLE_STATUS = "Pending";
@@ -33,6 +34,8 @@ export interface PatientAppointmentItem {
   // True for a Completed appointment without a rating. ratedStars is the given rating.
   canReview: boolean;
   ratedStars: number | null;
+  // True when the doctor has written a prescription or notes for this appointment.
+  hasPrescription: boolean;
 }
 
 // The cancel rule in one place: Pending and not paid.
@@ -80,6 +83,8 @@ async function findPatientAppointments(
   const givenStars =
     completedIds.length > 0 ? await getStarsByAppointment(completedIds) : new Map<string, number>();
 
+  const prescribed = await getPrescribedAppointmentIds(bookings.map((booking) => booking._id));
+
   const appointments: PatientAppointmentItem[] = bookings.map((booking) => {
     const slot = slots.find((s) => s._id.equals(booking.slotId));
     const ratedStars = givenStars.get(booking._id.toString()) ?? null;
@@ -105,6 +110,7 @@ async function findPatientAppointments(
       paymentDueAt: booking.paymentDueAt?.toISOString() ?? null,
       canReview: booking.status === "Completed" && ratedStars === null,
       ratedStars,
+      hasPrescription: prescribed.has(booking._id.toString()),
     };
   });
 

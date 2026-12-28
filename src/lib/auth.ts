@@ -5,6 +5,7 @@ import { client, db } from "../config/db.ts";
 import { env } from "../config/env.ts";
 import { ACCOUNT_STATUSES } from "./account-status.ts";
 import { operatorProfileSchema } from "./validation/operator.schema.ts";
+import { departmentExists } from "../modules/Departments/Departments.service.ts";
 
 // Password rule (user decision): at least 8 characters (minPasswordLength below)
 // plus at least one uppercase letter, one lowercase letter and one number.
@@ -160,6 +161,11 @@ export const auth = betterAuth({
             const detail = parsed.error.issues[0]?.message ?? "complete all required fields";
             throw new APIError("BAD_REQUEST", {
               message: `Doctor/Operator registration requires complete profile details: ${detail}`,
+            });
+          }
+          if (!(await departmentExists(parsed.data.department))) {
+            throw new APIError("BAD_REQUEST", {
+              message: "Doctor/Operator registration requires complete profile details: Select a department",
             });
           }
 

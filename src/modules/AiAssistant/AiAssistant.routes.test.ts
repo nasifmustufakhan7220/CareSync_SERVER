@@ -146,17 +146,19 @@ describe("GET and DELETE /ai-assistant/messages", () => {
   });
 });
 
+const LIST = ["Cardiology", "General Medicine"];
+
 describe("readAnswer", () => {
   it("reads the department line and removes it from the text", () => {
-    expect(readAnswer("Rest and drink water.\nDEPARTMENT: general medicine")).toEqual({
+    expect(readAnswer("Rest and drink water.\nDEPARTMENT: general medicine", LIST)).toEqual({
       text: "Rest and drink water.",
       department: "General Medicine",
     });
   });
 
   it("accepts only departments from the fixed list", () => {
-    expect(readAnswer("Hello.\nDEPARTMENT: NONE").department).toBeNull();
-    expect(readAnswer("Hello.\nDEPARTMENT: Astrology").department).toBeNull();
-    expect(readAnswer("Hello.")).toEqual({ text: "Hello.", department: null });
+    expect(readAnswer("Hello.\nDEPARTMENT: NONE", LIST).department).toBeNull();
+    expect(readAnswer("Hello.\nDEPARTMENT: Astrology", LIST).department).toBeNull();
+    expect(readAnswer("Hello.", LIST)).toEqual({ text: "Hello.", department: null });
   });
 });

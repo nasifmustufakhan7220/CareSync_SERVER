@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { db } from "../../config/db.ts";
 import { AppError } from "../../lib/errors.ts";
 import { releaseExpiredBookings } from "../Payments/Payments.service.ts";
+import { getPrescribedAppointmentIds } from "../Prescriptions/Prescriptions.service.ts";
 import type { ConsultationProgress } from "../../lib/validation/operator-queue.schema.ts";
 
 // One row of the operator's patient queue, sent to the dashboard.
@@ -17,6 +18,8 @@ export interface OperatorQueueItem {
   // Shown exactly as stored on the booking (for example "Pending", "Unpaid").
   bookingStatus: string;
   paymentStatus: string;
+  // True when the operator has already written a prescription or notes.
+  hasPrescription: boolean;
 }
 
 // Returns the logged-in operator's own booked patients.
@@ -52,6 +55,8 @@ export async function getOperatorQueue(operatorUserId: string): Promise<Operator
     )
     .toArray();
 
+  const prescribed = await getPrescribedAppointmentIds(bookings.map((booking) => booking._id));
+
   const queue: OperatorQueueItem[] = bookings.map((booking) => {
     const patient = patients.find((p) => p._id.equals(booking.patientId));
     const slot = slots.find((s) => s._id.equals(booking.slotId));
@@ -68,6 +73,7 @@ export async function getOperatorQueue(operatorUserId: string): Promise<Operator
       // Read-only: copied from the booking as stored, never calculated here.
       bookingStatus: booking.status ?? "",
       paymentStatus: booking.paymentStatus ?? "",
+      hasPrescription: prescribed.has(booking._id.toString()),
     };
   });
 

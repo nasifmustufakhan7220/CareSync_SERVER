@@ -18,6 +18,11 @@ const mongoMocks = vi.hoisted(() => ({
   reviewsFind: vi.fn(),
 }));
 
+// Prescriptions have their own tests; here no appointment has one.
+vi.mock("../Prescriptions/Prescriptions.service.ts", () => ({
+  getPrescribedAppointmentIds: async () => new Set<string>(),
+}));
+
 vi.mock("../../config/db.ts", () => ({
   db: { collection: mongoMocks.collection },
   client: {},
@@ -100,6 +105,7 @@ describe("GET /api/v1/patient/appointments", () => {
         paymentDueAt: null,
         canReview: false,
         ratedStars: null,
+        hasPrescription: false,
       },
       {
         appointmentId: paidId.toHexString(),
@@ -114,6 +120,7 @@ describe("GET /api/v1/patient/appointments", () => {
         paymentDueAt: null,
         canReview: false,
         ratedStars: null,
+        hasPrescription: false,
       },
     ]);
   });
@@ -190,6 +197,7 @@ describe("GET /api/v1/patient/appointments/cancelled", () => {
         paymentDueAt: null,
         canReview: false,
         ratedStars: null,
+        hasPrescription: false,
       },
     ]);
   });

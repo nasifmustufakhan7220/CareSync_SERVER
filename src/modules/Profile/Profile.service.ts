@@ -9,6 +9,7 @@ import {
   type AdminUserDocument,
   type ApplicationStatus,
 } from "../AdminUsers/AdminUsers.model.ts";
+import { departmentExists } from "../Departments/Departments.service.ts";
 
 interface ProfileDocument extends AdminUserDocument {
   phone?: string;
@@ -103,6 +104,10 @@ export async function updateProfile(
   if (isOperator && !input.doctor) throw new AppError(422, "Doctor information is required");
   if (!isOperator && input.doctor) {
     throw new AppError(422, "Only doctors/operators have doctor information");
+  }
+  // The department must be one the admin has created.
+  if (input.doctor && !(await departmentExists(input.doctor.department))) {
+    throw new AppError(422, "Select a department from the list");
   }
 
   // A new photo must come from our ImgBB upload. The saved one (for example a

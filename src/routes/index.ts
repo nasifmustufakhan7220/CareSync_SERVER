@@ -6,6 +6,7 @@ import operatorSlotsRoutes from "../modules/ConsultationSlots/ConsultationSlot.r
 import authTokenRoutes from "../modules/AuthToken/AuthToken.routes.ts";
 import publicSlotsRoutes from "../modules/PublicSlots/PublicSlot.routes.ts";
 import bookingRoutes from "../modules/Booking/Booking.routes.ts";
+import operatorQueueRoutes from "../modules/OperatorQueue/OperatorQueue.routes.ts";
 
 const router = Router();
 
@@ -16,5 +17,6 @@ router.use("/operator/slots", operatorSlotsRoutes);
 router.use("/auth", authTokenRoutes);
 router.use("/slots", publicSlotsRoutes);
 router.use("/booking", bookingRoutes);
+router.use("/operator/queue", operatorQueueRoutes);
 
 export default router;

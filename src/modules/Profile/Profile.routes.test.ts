@@ -48,7 +48,7 @@ describe("profile", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
       name: "Rahim", email: "r@example.com", role: "PATIENT", phone: "", bio: "",
-      image: googlePhoto, doctor: null, applicationStatus: null,
+      image: googlePhoto, doctor: null, applicationStatus: null, licenseDocument: null,
     });
     expect(mongo.findOne.mock.calls[0][0]).toEqual({ _id: new ObjectId(userId) });
   });

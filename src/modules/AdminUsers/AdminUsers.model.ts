@@ -27,6 +27,32 @@ export interface AdminUserDocument {
   city?: string;
   experienceYears?: number;
   availability?: string[];
+  licenseDocument?: StoredLicenseDocument | null;
+}
+
+// Saved on the operator's user document. The file itself lives in GridFS.
+export interface StoredLicenseDocument {
+  fileId: ObjectId;
+  contentType: string;
+  size: number;
+  uploadedAt: Date;
+}
+
+// What clients may know about the file. The file ID is never sent.
+export interface LicenseDocumentInfo {
+  contentType: string;
+  size: number;
+  uploadedAt: string;
+}
+
+export function toLicenseDocumentInfo(user: AdminUserDocument): LicenseDocumentInfo | null {
+  const file = user.licenseDocument;
+  if (!file) return null;
+  return {
+    contentType: file.contentType,
+    size: file.size,
+    uploadedAt: file.uploadedAt instanceof Date ? file.uploadedAt.toISOString() : "",
+  };
 }
 
 export const ADMIN_USER_PROJECTION = {
@@ -49,6 +75,7 @@ export const ADMIN_USER_PROJECTION = {
   city: 1,
   experienceYears: 1,
   availability: 1,
+  licenseDocument: 1,
 } as const;
 
 export interface AdminUserItem {
@@ -76,6 +103,8 @@ export interface AdminUserDetails extends AdminUserItem {
     city: string | null;
     experienceYears: number | null;
     availability: string[];
+    // The uploaded medical license file, if any (D-015).
+    licenseDocument: LicenseDocumentInfo | null;
     // Required doctor fields that are empty or invalid. Approve needs none.
     missingFields: string[];
   } | null;
@@ -155,6 +184,7 @@ export function toAdminUserDetails(user: AdminUserDocument, adminId: string): Ad
           city: user.city || null,
           experienceYears: user.experienceYears ?? null,
           availability: user.availability ?? [],
+          licenseDocument: toLicenseDocumentInfo(user),
           missingFields,
         }
       : null,

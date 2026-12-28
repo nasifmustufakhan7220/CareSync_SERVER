@@ -6,7 +6,9 @@ import type { UserRole } from "../../lib/validation/admin-users.schema.ts";
 import type { UpdateProfileInput } from "../../lib/validation/profile.schema.ts";
 import {
   ADMIN_USER_PROJECTION,
+  toLicenseDocumentInfo,
   type AdminUserDocument,
+  type LicenseDocumentInfo,
   type ApplicationStatus,
 } from "../AdminUsers/AdminUsers.model.ts";
 import { departmentExists } from "../Departments/Departments.service.ts";
@@ -33,6 +35,8 @@ export interface ProfileResponse {
     city: string;
   } | null;
   applicationStatus: ApplicationStatus | null;
+  // The operator's uploaded medical license file. Null when there is none.
+  licenseDocument: LicenseDocumentInfo | null;
 }
 
 const PROFILE_PROJECTION = { ...ADMIN_USER_PROJECTION, phone: 1, bio: 1 } as const;
@@ -70,6 +74,7 @@ function toProfile(user: ProfileDocument): ProfileResponse {
         }
       : null,
     applicationStatus: isOperator ? (user.status ?? null) : null,
+    licenseDocument: isOperator ? toLicenseDocumentInfo(user) : null,
   };
 }
 

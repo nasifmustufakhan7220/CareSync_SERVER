@@ -206,3 +206,96 @@ export async function getOperatorConsultationSlots(
   const items = slots.map(toOperatorConsultationSlotListItem);
   return { items, total: items.length };
 }
+
+// A slot can be changed or removed only while nobody has ever booked it.
+// Cancelled appointments still show the slot's date and time, so they count too.
+async function findOwnFreeSlot(operatorUserId: string, slotId: string): Promise<ConsultationSlotDocument> {
+  if (!ObjectId.isValid(operatorUserId)) {
+    throw new AppError(401, "Unauthorized");
+  }
+  const operatorId = new ObjectId(operatorUserId);
+
+  const operator = await db
+    .collection<OperatorDoctorRecord>("user")
+    .findOne({ _id: operatorId, role: "OPERATOR" }, { projection: { _id: 1, status: 1 } });
+  if (!operator?.status || !SLOT_CREATE_ALLOWED_STATUSES.includes(operator.status)) {
+    throw new AppError(403, "Your operator account is not eligible to manage slots.");
+  }
+
+  // doctorId is in the filter, so another operator's slot is simply "not found".
+  const slot = await db
+    .collection<ConsultationSlotDocument>("consultationSlots")
+    .findOne({ _id: new ObjectId(slotId), doctorId: operatorId });
+  if (!slot) {
+    throw new AppError(404, "Consultation slot not found");
+  }
+
+  const bookingCount = await db
+    .collection("bookings")
+    .countDocuments({ slotId: slot._id }, { limit: 1 });
+  if (slot.status !== "Available" || bookingCount > 0) {
+    throw new AppError(409, "This slot has an appointment, so it cannot be changed or removed");
+  }
+  return slot;
+}
+
+// Changes the date, time or mode of one of the operator's own unbooked slots.
+// The fee is not changed here: it was copied from the profile when the slot was made.
+export async function updateConsultationSlot(
+  operatorUserId: string,
+  slotId: string,
+  input: CreateConsultationSlotInput,
+): Promise<ConsultationSlotResponse> {
+  const slot = await findOwnFreeSlot(operatorUserId, slotId);
+  const slots = db.collection<ConsultationSlotDocument>("consultationSlots");
+
+  // Same rules as creating a slot (D-020): not in the past, no overlap with another slot.
+  const now = getDhakaNow();
+  if (input.date < now.date || (input.date === now.date && input.startTime <= now.time)) {
+    throw new AppError(409, "Cannot move a consultation slot to the past");
+  }
+  const overlappingCount = await slots.countDocuments(
+    {
+      _id: { $ne: slot._id },
+      doctorId: slot.doctorId,
+      date: input.date,
+      startTime: { $lt: input.endTime },
+      endTime: { $gt: input.startTime },
+    },
+    { limit: 1 },
+  );
+  if (overlappingCount > 0) {
+    throw new AppError(409, "Slot overlaps an existing consultation slot");
+  }
+
+  // status is in the filter: if a patient booked it a moment ago, nothing changes.
+  const updated = await slots.findOneAndUpdate(
+    { _id: slot._id, doctorId: slot.doctorId, status: "Available" },
+    {
+      $set: {
+        date: input.date,
+        startTime: input.startTime,
+        endTime: input.endTime,
+        consultationMode: input.consultationMode,
+        updatedAt: new Date(),
+      },
+    },
+    { returnDocument: "after" },
+  );
+  if (!updated) {
+    throw new AppError(409, "This slot has an appointment, so it cannot be changed or removed");
+  }
+  return toConsultationSlotResponse(updated);
+}
+
+// Removes one of the operator's own unbooked slots.
+export async function deleteConsultationSlot(operatorUserId: string, slotId: string): Promise<void> {
+  const slot = await findOwnFreeSlot(operatorUserId, slotId);
+
+  const result = await db
+    .collection<ConsultationSlotDocument>("consultationSlots")
+    .deleteOne({ _id: slot._id, doctorId: slot.doctorId, status: "Available" });
+  if (result.deletedCount === 0) {
+    throw new AppError(409, "This slot has an appointment, so it cannot be changed or removed");
+  }
+}

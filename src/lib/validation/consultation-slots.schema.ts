@@ -35,6 +35,16 @@ export const createConsultationSlotSchema = z
 
 export type CreateConsultationSlotInput = z.infer<typeof createConsultationSlotSchema>;
 
+// PATCH /operator/slots/:slotId uses the same four fields as creating a slot.
+export const updateConsultationSlotSchema = createConsultationSlotSchema;
+
+// URL params for editing or removing one slot.
+export const slotIdParamsSchema = z.strictObject({
+  slotId: z.string().regex(/^[a-f\d]{24}$/i, "Invalid slot ID"),
+});
+
+export type SlotIdParams = z.infer<typeof slotIdParamsSchema>;
+
 // The operator slot-list endpoint does not accept query parameters.
 // In particular, doctorId/operatorId cannot be supplied to select another user's slots.
 export const listOperatorConsultationSlotsQuerySchema = z.strictObject({});

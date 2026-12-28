@@ -9,6 +9,10 @@ import bookingRoutes from "../modules/Booking/Booking.routes.ts";
 import operatorQueueRoutes from "../modules/OperatorQueue/OperatorQueue.routes.ts";
 import patientAppointmentsRoutes from "../modules/PatientAppointments/PatientAppointments.routes.ts";
 import adminUsersRoutes from "../modules/AdminUsers/AdminUsers.routes.ts";
+import {
+  adminLicenseDocumentRoutes,
+  licenseDocumentRoutes,
+} from "../modules/LicenseDocuments/LicenseDocuments.routes.ts";
 import profileRoutes from "../modules/Profile/Profile.routes.ts";
 import { patientPaymentsRoutes, paymentCallbackRoutes } from "../modules/Payments/Payments.routes.ts";
 import operatorAnalyticsRoutes from "../modules/OperatorAnalytics/OperatorAnalytics.routes.ts";
@@ -36,8 +40,10 @@ router.use("/slots", publicSlotsRoutes);
 router.use("/booking", bookingRoutes);
 router.use("/operator/queue", operatorQueueRoutes);
 router.use("/patient/appointments", patientAppointmentsRoutes);
+router.use("/admin/users", adminLicenseDocumentRoutes);
 router.use("/admin/users", adminUsersRoutes);
 router.use("/admin/payments", adminPaymentsRoutes);
+router.use("/profile/license-document", licenseDocumentRoutes);
 router.use("/profile", profileRoutes);
 router.use("/patient/payments", patientPaymentsRoutes);
 router.use("/payments/sslcommerz", paymentCallbackRoutes);

@@ -111,3 +111,69 @@ export async function updateConsultationProgress(
 
   return { consultationProgress, bookingStatus };
 }
+
+// What the doctor may read about the patient of one own appointment (D-021).
+export interface QueuePatientDetails {
+  appointmentId: string;
+  patientName: string;
+  contactPhone: string;
+  symptoms: string;
+  medicalHistory: string;
+  // Earlier completed appointments of this patient with this same doctor.
+  previousVisits: { appointmentId: string; appointmentDate: string; startTime: string }[];
+}
+
+// Symptom note and medical history the patient wrote when booking. Only for the
+// operator's own paid appointments: another operator's appointment is "not found".
+export async function getQueuePatientDetails(
+  operatorUserId: string,
+  appointmentId: string,
+): Promise<QueuePatientDetails> {
+  const doctorId = new ObjectId(operatorUserId);
+  const booking = await db
+    .collection("bookings")
+    .findOne({ _id: new ObjectId(appointmentId), doctorId });
+
+  if (!booking) throw new AppError(404, "Appointment not found");
+  if (booking.status !== "Confirmed" && booking.status !== "Completed") {
+    throw new AppError(409, "Patient details are available for confirmed or completed appointments");
+  }
+
+  const patient = await db
+    .collection("user")
+    .findOne({ _id: booking.patientId }, { projection: { name: 1 } });
+
+  const earlier = await db
+    .collection("bookings")
+    .find(
+      { doctorId, patientId: booking.patientId, status: "Completed", _id: { $ne: booking._id } },
+      { projection: { slotId: 1 } },
+    )
+    .toArray();
+  const slots = await db
+    .collection("consultationSlots")
+    .find({ _id: { $in: earlier.map((visit) => visit.slotId) } }, { projection: { date: 1, startTime: 1 } })
+    .toArray();
+
+  const previousVisits = earlier.map((visit) => {
+    const slot = slots.find((s) => s._id.equals(visit.slotId));
+    return {
+      appointmentId: visit._id.toString(),
+      appointmentDate: slot?.date ?? "",
+      startTime: slot?.startTime ?? "",
+    };
+  });
+  // Newest first.
+  previousVisits.sort((a, b) =>
+    (b.appointmentDate + b.startTime).localeCompare(a.appointmentDate + a.startTime),
+  );
+
+  return {
+    appointmentId: booking._id.toString(),
+    patientName: patient?.name ?? "Unknown patient",
+    contactPhone: booking.contactPhone ?? "",
+    symptoms: booking.symptoms ?? "",
+    medicalHistory: booking.medicalHistory ?? "",
+    previousVisits,
+  };
+}

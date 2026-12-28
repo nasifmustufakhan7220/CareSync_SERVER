@@ -27,6 +27,7 @@ const buildGuide = (departments: string[]) => `About CareSync (use only these fa
 - Rating: after an appointment is Completed, the patient can press "Rate doctor" in "My Appointments" and give 1 to 5 stars with an optional comment. It can be given once and cannot be changed. Comments show on the doctor's profile with the patient's name.
 - Prescription: the doctor can write a digital prescription and consultation notes for a paid appointment. The patient opens it with the "Prescription" button in "My Appointments" and can download it. Only that patient and that doctor can see it.
 - "Profile Settings" lets a user change name, phone, bio and photo. The email cannot be changed.
+- Doctors manage their own time slots (add, change or remove a slot nobody has booked) and can upload their medical license document from "Profile Settings"; an admin reviews it.
 - Support: the "Contact" page (link at the bottom of every page) shows the support hotline, the emergency helpline and a map. A signed-in user can send a support message there with a subject and a message; the CareSync admin reads it. No reply is sent through the website.
 - Other pages: "Clinics & Departments" lists every department with its verified specialists, and "About Us" describes CareSync. A light or dark theme can be chosen with the sun/moon button at the top.
 - This chat is for signed-in patients. The conversation is saved and the patient can delete it with "Clear chat".

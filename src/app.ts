@@ -81,6 +81,10 @@ app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
   if (error instanceof SyntaxError && "body" in error) {
     return res.status(400).json({ message: "Invalid JSON body" });
   }
+  // A request body over the size limit (for example a license file over 4 MB).
+  if (typeof error === "object" && error !== null && "type" in error && error.type === "entity.too.large") {
+    return res.status(413).json({ message: "The file is too large" });
+  }
   if (error instanceof AppError) {
     return res.status(error.statusCode).json({ message: error.message });
   }

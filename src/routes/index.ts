@@ -20,6 +20,10 @@ import {
   operatorPrescriptionRoutes,
   patientPrescriptionRoutes,
 } from "../modules/Prescriptions/Prescriptions.routes.ts";
+import {
+  adminSupportTicketsRoutes,
+  supportTicketsRoutes,
+} from "../modules/SupportTickets/SupportTickets.routes.ts";
 
 const router = Router();
 
@@ -44,5 +48,7 @@ router.use("/departments", publicDepartmentsRoutes);
 router.use("/admin/departments", adminDepartmentsRoutes);
 router.use("/operator/queue", operatorPrescriptionRoutes);
 router.use("/patient/appointments", patientPrescriptionRoutes);
+router.use("/support-tickets", supportTicketsRoutes);
+router.use("/admin/support-tickets", adminSupportTicketsRoutes);
 
 export default router;

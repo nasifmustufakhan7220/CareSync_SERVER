@@ -8,6 +8,7 @@ import { ensureReviewIndexes } from "./modules/Reviews/Reviews.service.ts";
 import { ensureAiChatIndexes } from "./modules/AiAssistant/AiAssistant.service.ts";
 import { ensureDepartments } from "./modules/Departments/Departments.service.ts";
 import { ensurePrescriptionIndexes } from "./modules/Prescriptions/Prescriptions.service.ts";
+import { ensureSupportTicketIndexes } from "./modules/SupportTickets/SupportTickets.service.ts";
 
 // Vercel entry point. Locally, src/server.ts connects to MongoDB and calls
 // app.listen(). On Vercel there is no listen(), so this handler connects once
@@ -23,6 +24,7 @@ async function prepare() {
   await ensureAiChatIndexes();
   await ensureDepartments();
   await ensurePrescriptionIndexes();
+  await ensureSupportTicketIndexes();
 }
 
 export default async function handler(req: Request, res: Response) {

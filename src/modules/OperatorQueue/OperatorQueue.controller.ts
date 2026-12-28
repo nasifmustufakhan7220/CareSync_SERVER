@@ -37,13 +37,13 @@ export const updateConsultationProgressHandler = async (
     const { appointmentId } = req.params as AppointmentIdParams;
     const { consultationProgress } = req.body as UpdateConsultationProgressInput;
 
-    const updatedProgress = await updateConsultationProgress(
+    const updated = await updateConsultationProgress(
       req.user.userId,
       appointmentId,
       consultationProgress,
     );
 
-    res.status(200).json({ appointmentId, consultationProgress: updatedProgress });
+    res.status(200).json({ appointmentId, ...updated });
   } catch (error) {
     next(error);
   }

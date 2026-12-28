@@ -79,22 +79,29 @@ export async function getOperatorQueue(operatorUserId: string): Promise<Operator
   return queue;
 }
 
-// Changes consultation progress of one of the operator's own appointments.
+// Changes consultation progress of one of the operator's own Confirmed appointments.
+// COMPLETED also completes the appointment itself (D-009), and that cannot be undone:
+// the appointment is then no longer Confirmed, so the filter stops matching.
 export async function updateConsultationProgress(
   operatorUserId: string,
   appointmentId: string,
   consultationProgress: ConsultationProgress,
-): Promise<OperatorQueueItem["consultationProgress"]> {
-  // Both conditions are in the filter, so another operator's appointment never matches.
+): Promise<{ consultationProgress: ConsultationProgress; bookingStatus: string }> {
+  const bookingStatus = consultationProgress === "COMPLETED" ? "Completed" : "Confirmed";
+
+  // Owner and status are in the filter, so another operator's appointment never matches.
+  const own = { _id: new ObjectId(appointmentId), doctorId: new ObjectId(operatorUserId) };
   const result = await db.collection("bookings").updateOne(
-    { _id: new ObjectId(appointmentId), doctorId: new ObjectId(operatorUserId) },
-    { $set: { consultationProgress } },
+    { ...own, status: "Confirmed" },
+    { $set: { consultationProgress, status: bookingStatus } },
   );
 
-  // 404 (not 403) so nobody can learn whether another operator's appointment exists.
   if (result.matchedCount === 0) {
-    throw new AppError(404, "Appointment not found");
+    // 404 (not 403) so nobody can learn whether another operator's appointment exists.
+    const exists = await db.collection("bookings").findOne(own, { projection: { _id: 1 } });
+    if (!exists) throw new AppError(404, "Appointment not found");
+    throw new AppError(409, "Only confirmed appointments can be updated");
   }
 
-  return consultationProgress;
+  return { consultationProgress, bookingStatus };
 }

@@ -14,6 +14,7 @@ const mongoMocks = vi.hoisted(() => ({
   usersFind: vi.fn(),
   slotsFind: vi.fn(),
   updateOne: vi.fn(),
+  findOne: vi.fn(),
 }));
 
 vi.mock("../../config/db.ts", () => ({
@@ -47,7 +48,7 @@ beforeEach(() => {
   mongoMocks.collection.mockImplementation((name: string) => {
     if (name === "user") return { find: mongoMocks.usersFind };
     if (name === "consultationSlots") return { find: mongoMocks.slotsFind };
-    return { find: mongoMocks.bookingsFind, updateOne: mongoMocks.updateOne };
+    return { find: mongoMocks.bookingsFind, updateOne: mongoMocks.updateOne, findOne: mongoMocks.findOne };
   });
 
   // One booking without consultationProgress (an old booking).
@@ -73,6 +74,7 @@ beforeEach(() => {
     ],
   });
   mongoMocks.updateOne.mockResolvedValue({ matchedCount: 1 });
+  mongoMocks.findOne.mockResolvedValue(null);
 });
 
 describe("GET /api/v1/operator/queue", () => {
@@ -147,11 +149,38 @@ describe("PATCH /api/v1/operator/queue/:appointmentId/progress", () => {
     expect(response.body).toEqual({
       appointmentId: appointmentId.toHexString(),
       consultationProgress: "IN_PROGRESS",
+      bookingStatus: "Confirmed",
     });
     expect(mongoMocks.updateOne).toHaveBeenCalledWith(
-      { _id: appointmentId, doctorId: operatorId },
-      { $set: { consultationProgress: "IN_PROGRESS" } },
+      { _id: appointmentId, doctorId: operatorId, status: "Confirmed" },
+      { $set: { consultationProgress: "IN_PROGRESS", status: "Confirmed" } },
     );
+  });
+
+  it("completes the appointment together with the consultation", async () => {
+    const token = await tokenFor("OPERATOR");
+    const response = await request(app)
+      .patch(progressUrl(appointmentId.toHexString()))
+      .set("Authorization", `Bearer ${token}`)
+      .send({ consultationProgress: "COMPLETED" })
+      .expect(200);
+
+    expect(response.body.bookingStatus).toBe("Completed");
+    expect(mongoMocks.updateOne).toHaveBeenCalledWith(
+      { _id: appointmentId, doctorId: operatorId, status: "Confirmed" },
+      { $set: { consultationProgress: "COMPLETED", status: "Completed" } },
+    );
+  });
+
+  it("returns 409 for an own appointment that is not Confirmed", async () => {
+    mongoMocks.updateOne.mockResolvedValue({ matchedCount: 0 });
+    mongoMocks.findOne.mockResolvedValue({ _id: appointmentId });
+    const token = await tokenFor("OPERATOR");
+    await request(app)
+      .patch(progressUrl(appointmentId.toHexString()))
+      .set("Authorization", `Bearer ${token}`)
+      .send({ consultationProgress: "COMPLETED" })
+      .expect(409);
   });
 
   it("returns 404 for another operator's appointment", async () => {

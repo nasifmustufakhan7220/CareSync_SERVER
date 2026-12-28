@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 
 import { db } from "../../config/db.ts";
 import { AppError } from "../../lib/errors.ts";
+import { releaseExpiredBookings } from "../Payments/Payments.service.ts";
 import type { ConsultationProgress } from "../../lib/validation/operator-queue.schema.ts";
 
 // One row of the operator's patient queue, sent to the dashboard.
@@ -22,6 +23,7 @@ export interface OperatorQueueItem {
 // operatorUserId always comes from the verified JWT, never from the client.
 export async function getOperatorQueue(operatorUserId: string): Promise<OperatorQueueItem[]> {
   const operatorId = new ObjectId(operatorUserId);
+  await releaseExpiredBookings({ doctorId: operatorId });
 
   // Ownership is part of the query: only bookings for this operator's doctor account.
   const bookings = await db

@@ -94,6 +94,8 @@ describe("GET /api/v1/patient/appointments", () => {
         consultationMode: "ONLINE",
         appointmentStatus: "Pending",
         canCancel: true,
+        canPay: false,
+        paymentDueAt: null,
       },
       {
         appointmentId: paidId.toHexString(),
@@ -104,6 +106,8 @@ describe("GET /api/v1/patient/appointments", () => {
         consultationMode: "IN_PERSON",
         appointmentStatus: "Pending",
         canCancel: false,
+        canPay: false,
+        paymentDueAt: null,
       },
     ]);
   });
@@ -161,6 +165,8 @@ describe("GET /api/v1/patient/appointments/cancelled", () => {
         consultationMode: "ONLINE",
         appointmentStatus: "Cancelled",
         canCancel: false,
+        canPay: false,
+        paymentDueAt: null,
       },
     ]);
   });
@@ -206,6 +212,7 @@ describe("GET /api/v1/patient/appointments/cancelled", () => {
 
 describe("PATCH /api/v1/patient/appointments/:appointmentId/cancel", () => {
   it("cancels an own Pending, unpaid appointment and frees its slot", async () => {
+    mongoMocks.bookingsFindOne.mockResolvedValue({ _id: pendingId });
     const token = await tokenFor("PATIENT");
     const response = await request(app)
       .patch(cancelUrl(pendingId.toHexString()))

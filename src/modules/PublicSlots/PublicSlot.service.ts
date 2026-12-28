@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 
 import { db } from "../../config/db.ts";
+import { releaseExpiredBookings } from "../Payments/Payments.service.ts";
 import { PUBLIC_DOCTOR_ELIGIBILITY } from "../AllDoctors/AllDoctor.service.ts";
 import { getDhakaNow } from "../ConsultationSlots/ConsultationSlot.service.ts";
 import type {
@@ -74,6 +75,9 @@ export async function getPublicDoctorSlots(
   if (!doctor) {
     return null;
   }
+
+  // Slots of bookings that were not paid in time are available again (D-042).
+  await releaseExpiredBookings({ doctorId: doctor._id });
 
   // D-036: exclude past slots in Asia/Dhaka. Dates and times are stored as
   // "YYYY-MM-DD" and "HH:mm" strings, so string comparison follows time order.

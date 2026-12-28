@@ -2,6 +2,12 @@ import { ObjectId } from "mongodb";
 
 import { db } from "../../config/db.ts";
 import { AppError } from "../../lib/errors.ts";
+import {
+  canPayBooking,
+  checkOpenPayments,
+  closeOpenPayments,
+  releaseExpiredBookings,
+} from "../Payments/Payments.service.ts";
 
 // Stored booking values (D-009, D-010). Written by Booking.service.ts.
 const CANCELLABLE_STATUS = "Pending";
@@ -20,6 +26,9 @@ export interface PatientAppointmentItem {
   appointmentStatus: string;
   // Decided here on the server, so the page never has to repeat the rule.
   canCancel: boolean;
+  // True while the patient can still pay online. paymentDueAt is the deadline.
+  canPay: boolean;
+  paymentDueAt: string | null;
 }
 
 // The cancel rule in one place: Pending and not paid.
@@ -38,6 +47,7 @@ async function findPatientAppointments(
   kind: AppointmentListKind,
 ): Promise<PatientAppointmentItem[]> {
   const patientId = new ObjectId(patientUserId);
+  await releaseExpiredBookings({ patientId });
   const statusFilter =
     kind === "cancelled" ? CANCELLED_STATUS : { $ne: CANCELLED_STATUS };
 
@@ -73,6 +83,16 @@ async function findPatientAppointments(
       consultationMode: booking.consultationMode,
       appointmentStatus: booking.status ?? "",
       canCancel: isCancellable(booking.status, booking.paymentStatus),
+      canPay: canPayBooking(
+        {
+          status: booking.status,
+          paymentStatus: booking.paymentStatus,
+          paymentDueAt: booking.paymentDueAt,
+          feeBdt: booking.feeBdt,
+        },
+        slot ? { date: slot.date, startTime: slot.startTime } : null,
+      ),
+      paymentDueAt: booking.paymentDueAt?.toISOString() ?? null,
     };
   });
 
@@ -107,6 +127,16 @@ export async function cancelPatientAppointment(
   const patientId = new ObjectId(patientUserId);
   const bookingId = new ObjectId(appointmentId);
 
+  // 404 (not 403) so nobody learns whether another patient's booking exists.
+  const ownBooking = await db
+    .collection("bookings")
+    .findOne({ _id: bookingId, patientId }, { projection: { _id: 1 } });
+  if (!ownBooking) throw new AppError(404, "Appointment not found");
+
+  // If the patient already paid but the result has not arrived, save it now. The
+  // appointment is then Confirmed and the filter below no longer matches.
+  await checkOpenPayments(bookingId);
+
   // Owner + Pending + not Paid are all inside the filter, so the check and the
   // update happen in one step. Nobody else's booking can ever match.
   const cancelled = await db.collection("bookings").findOneAndUpdate(
@@ -120,15 +150,6 @@ export async function cancelPatientAppointment(
   );
 
   if (!cancelled) {
-    // Find out why, but only among this patient's own bookings.
-    const ownBooking = await db
-      .collection("bookings")
-      .findOne({ _id: bookingId, patientId }, { projection: { _id: 1 } });
-
-    // 404 (not 403) so nobody learns whether another patient's booking exists.
-    if (!ownBooking) {
-      throw new AppError(404, "Appointment not found");
-    }
     throw new AppError(409, "This appointment can no longer be cancelled");
   }
 
@@ -138,6 +159,8 @@ export async function cancelPatientAppointment(
     { _id: cancelled.slotId, status: "Booked" },
     { $set: { status: "Available", updatedAt: new Date() } },
   );
+
+  await closeOpenPayments(bookingId);
 
   return { appointmentId, appointmentStatus: CANCELLED_STATUS };
 }

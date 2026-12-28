@@ -3,6 +3,7 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../../middleware/auth.ts";
 import { validate } from "../../middleware/validate.ts";
 import { appointmentIdParamsSchema } from "../../lib/validation/operator-queue.schema.ts";
+import { createCheckoutHandler } from "../Payments/Payments.controller.ts";
 import {
   cancelPatientAppointmentHandler,
   getPatientAppointmentsHandler,
@@ -29,6 +30,15 @@ router.patch(
   requireRole("PATIENT"),
   validate({ params: appointmentIdParamsSchema }),
   cancelPatientAppointmentHandler,
+);
+
+// Starts an SSLCommerz payment for the patient's own unpaid appointment.
+router.post(
+  "/:appointmentId/payment",
+  requireAuth,
+  requireRole("PATIENT"),
+  validate({ params: appointmentIdParamsSchema }),
+  createCheckoutHandler,
 );
 
 export default router;

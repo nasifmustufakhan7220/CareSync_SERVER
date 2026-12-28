@@ -10,6 +10,7 @@ import operatorQueueRoutes from "../modules/OperatorQueue/OperatorQueue.routes.t
 import patientAppointmentsRoutes from "../modules/PatientAppointments/PatientAppointments.routes.ts";
 import adminUsersRoutes from "../modules/AdminUsers/AdminUsers.routes.ts";
 import profileRoutes from "../modules/Profile/Profile.routes.ts";
+import { patientPaymentsRoutes, paymentCallbackRoutes } from "../modules/Payments/Payments.routes.ts";
 
 const router = Router();
 
@@ -24,5 +25,7 @@ router.use("/operator/queue", operatorQueueRoutes);
 router.use("/patient/appointments", patientAppointmentsRoutes);
 router.use("/admin/users", adminUsersRoutes);
 router.use("/profile", profileRoutes);
+router.use("/patient/payments", patientPaymentsRoutes);
+router.use("/payments/sslcommerz", paymentCallbackRoutes);
 
 export default router;

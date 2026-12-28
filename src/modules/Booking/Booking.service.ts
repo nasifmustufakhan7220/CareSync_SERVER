@@ -3,6 +3,7 @@ import { db } from "../../config/db.ts";
 import type { CreateBookingInput } from "./Booking.model.ts";
 import { AppError } from "../../lib/errors.ts";
 import { getDhakaNow } from "../ConsultationSlots/ConsultationSlot.service.ts";
+import { getPaymentDueAt, releaseExpiredBookings } from "../Payments/Payments.service.ts";
 import { PUBLIC_DOCTOR_ELIGIBILITY } from "../AllDoctors/AllDoctor.service.ts";
 
 // MongoDB's error code for "this value already exists in a unique index".
@@ -26,6 +27,8 @@ export async function ensureBookingIndexes(): Promise<void> {
 
 export const  createBooking = async (patientUserId: string, input:CreateBookingInput) => {
     const slotId = new ObjectId(input.slotId);
+    // Free the slot first if an earlier patient did not pay in time.
+    await releaseExpiredBookings({ slotId });
     const slotCollection = await db.collection("consultationSlots").findOne({ _id: slotId });
     if(!slotCollection) throw new AppError(404, "Consultation slot not found");
 
@@ -63,6 +66,7 @@ export const  createBooking = async (patientUserId: string, input:CreateBookingI
         medicalHistory: input.medicalHistory ?? "",
         status: "Pending",                        // D-009
         paymentStatus: "Unpaid",                  // D-010
+        paymentDueAt: getPaymentDueAt(slotCollection.consultationFee), // D-042
         createdAt: new Date(),
       })
     } catch (error) {

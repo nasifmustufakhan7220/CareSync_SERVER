@@ -3,6 +3,7 @@ import { connectToMongoDB } from "./config/db.ts";
 import { ensureConsultationSlotIndexes } from "./modules/ConsultationSlots/ConsultationSlot.service.ts";
 import { ensureBookingIndexes } from "./modules/Booking/Booking.service.ts";
 import { ensurePaymentIndexes } from "./modules/Payments/Payments.service.ts";
+import { ensureReviewIndexes } from "./modules/Reviews/Reviews.service.ts";
 
 // Connect to the database first; only then accept traffic.
 async function start() {
@@ -11,6 +12,7 @@ async function start() {
     await ensureConsultationSlotIndexes();
     await ensureBookingIndexes();
     await ensurePaymentIndexes();
+    await ensureReviewIndexes();
     app.listen(5000, () => {
       console.log("Server listening on port 5000");
     });

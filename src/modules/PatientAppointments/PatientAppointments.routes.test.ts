@@ -15,6 +15,7 @@ const mongoMocks = vi.hoisted(() => ({
   findOneAndUpdate: vi.fn(),
   slotsFind: vi.fn(),
   slotsUpdateOne: vi.fn(),
+  reviewsFind: vi.fn(),
 }));
 
 vi.mock("../../config/db.ts", () => ({
@@ -50,6 +51,7 @@ beforeEach(() => {
     if (name === "consultationSlots") {
       return { find: mongoMocks.slotsFind, updateOne: mongoMocks.slotsUpdateOne };
     }
+    if (name === "reviews") return { find: mongoMocks.reviewsFind };
     return {
       find: mongoMocks.bookingsFind,
       findOne: mongoMocks.bookingsFindOne,
@@ -96,6 +98,8 @@ describe("GET /api/v1/patient/appointments", () => {
         canCancel: true,
         canPay: false,
         paymentDueAt: null,
+        canReview: false,
+        ratedStars: null,
       },
       {
         appointmentId: paidId.toHexString(),
@@ -108,7 +112,24 @@ describe("GET /api/v1/patient/appointments", () => {
         canCancel: false,
         canPay: false,
         paymentDueAt: null,
+        canReview: false,
+        ratedStars: null,
       },
+    ]);
+  });
+
+  it("offers a rating only for Completed appointments without one", async () => {
+    const completed = { patientId, slotId, consultationMode: "ONLINE", status: "Completed", paymentStatus: "Paid" };
+    mongoMocks.bookingsFind.mockReturnValue({
+      toArray: async () => [{ ...completed, _id: pendingId }, { ...completed, _id: paidId }],
+    });
+    mongoMocks.reviewsFind.mockReturnValue({ toArray: async () => [{ bookingId: paidId, stars: 4 }] });
+
+    const token = await tokenFor("PATIENT");
+    const response = await request(app).get(LIST_URL).set("Authorization", `Bearer ${token}`).expect(200);
+    expect(response.body.appointments).toMatchObject([
+      { canReview: true, ratedStars: null },
+      { canReview: false, ratedStars: 4 },
     ]);
   });
 
@@ -167,6 +188,8 @@ describe("GET /api/v1/patient/appointments/cancelled", () => {
         canCancel: false,
         canPay: false,
         paymentDueAt: null,
+        canReview: false,
+        ratedStars: null,
       },
     ]);
   });

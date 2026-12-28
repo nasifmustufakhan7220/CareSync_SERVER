@@ -3,6 +3,8 @@ import { Router } from "express";
 import { requireAuth, requireRole } from "../../middleware/auth.ts";
 import { validate } from "../../middleware/validate.ts";
 import { appointmentIdParamsSchema } from "../../lib/validation/operator-queue.schema.ts";
+import { createReviewSchema } from "../../lib/validation/reviews.schema.ts";
+import { createReviewHandler } from "../Reviews/Reviews.controller.ts";
 import { createCheckoutHandler } from "../Payments/Payments.controller.ts";
 import {
   cancelPatientAppointmentHandler,
@@ -39,6 +41,15 @@ router.post(
   requireRole("PATIENT"),
   validate({ params: appointmentIdParamsSchema }),
   createCheckoutHandler,
+);
+
+// One rating per Completed appointment (D-012, D-044).
+router.post(
+  "/:appointmentId/review",
+  requireAuth,
+  requireRole("PATIENT"),
+  validate({ params: appointmentIdParamsSchema, body: createReviewSchema }),
+  createReviewHandler,
 );
 
 export default router;

@@ -8,6 +8,7 @@ import {
   closeOpenPayments,
   releaseExpiredBookings,
 } from "../Payments/Payments.service.ts";
+import { getStarsByAppointment } from "../Reviews/Reviews.service.ts";
 
 // Stored booking values (D-009, D-010). Written by Booking.service.ts.
 const CANCELLABLE_STATUS = "Pending";
@@ -29,6 +30,9 @@ export interface PatientAppointmentItem {
   // True while the patient can still pay online. paymentDueAt is the deadline.
   canPay: boolean;
   paymentDueAt: string | null;
+  // True for a Completed appointment without a rating. ratedStars is the given rating.
+  canReview: boolean;
+  ratedStars: number | null;
 }
 
 // The cancel rule in one place: Pending and not paid.
@@ -71,8 +75,14 @@ async function findPatientAppointments(
     )
     .toArray();
 
+  // Only Completed appointments can have a rating.
+  const completedIds = bookings.filter((item) => item.status === "Completed").map((item) => item._id);
+  const givenStars =
+    completedIds.length > 0 ? await getStarsByAppointment(completedIds) : new Map<string, number>();
+
   const appointments: PatientAppointmentItem[] = bookings.map((booking) => {
     const slot = slots.find((s) => s._id.equals(booking.slotId));
+    const ratedStars = givenStars.get(booking._id.toString()) ?? null;
 
     return {
       appointmentId: booking._id.toString(),
@@ -93,6 +103,8 @@ async function findPatientAppointments(
         slot ? { date: slot.date, startTime: slot.startTime } : null,
       ),
       paymentDueAt: booking.paymentDueAt?.toISOString() ?? null,
+      canReview: booking.status === "Completed" && ratedStars === null,
+      ratedStars,
     };
   });
 

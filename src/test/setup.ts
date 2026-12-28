@@ -1,0 +1,9 @@
+import { vi } from "vitest";
+
+// requireAuth reads the user from the database on every request. Route tests use
+// fake tokens and a fake database, so by default every token's account is usable.
+// Tests about stale or inactive accounts override this with mockResolvedValueOnce.
+vi.mock("../lib/account-status.ts", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../lib/account-status.ts")>()),
+  checkAccount: vi.fn(async () => "OK"),
+}));

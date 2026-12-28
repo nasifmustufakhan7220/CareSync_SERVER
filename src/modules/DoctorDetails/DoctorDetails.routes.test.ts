@@ -87,6 +87,7 @@ describe("GET /api/v1/all-doctors/:id", () => {
       role: "OPERATOR",
       status: "ACCEPTED",
       verificationStatus: "VERIFIED",
+      accountStatus: { $ne: "INACTIVE" },
     });
     expect(options.projection).toEqual({
       _id: 1,

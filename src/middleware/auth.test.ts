@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { checkAccount } from "../lib/account-status.ts";
 import { requireAuth, requireRole, signAuthToken } from "./auth.ts";
 
 function mockRes() {
@@ -54,6 +55,36 @@ describe("requireAuth", () => {
     const { res, next } = await runAuth({ headers: { authorization: "u1" } });
     expect(next).not.toHaveBeenCalled();
     expect(res.statusCode).toBe(401);
+  });
+});
+
+describe("requireAuth account check", () => {
+  async function runWithValidToken() {
+    const token = await signAuthToken({ userId: "u1", role: "OPERATOR" });
+    return runAuth({ headers: { authorization: `Bearer ${token}` } });
+  }
+
+  it("rejects an old token with 401 after the role changed", async () => {
+    vi.mocked(checkAccount).mockResolvedValueOnce("STALE");
+    const { req, res, next } = await runWithValidToken();
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(401);
+    expect(req.user).toBeUndefined();
+  });
+
+  it("rejects a deactivated account with 403", async () => {
+    vi.mocked(checkAccount).mockResolvedValueOnce("INACTIVE");
+    const { res, next } = await runWithValidToken();
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(403);
+  });
+
+  it("passes a database failure to the error handler, not as 401", async () => {
+    const failure = new Error("db down");
+    vi.mocked(checkAccount).mockRejectedValueOnce(failure);
+    const { res, next } = await runWithValidToken();
+    expect(next).toHaveBeenCalledExactlyOnceWith(failure);
+    expect(res.statusCode).toBe(0);
   });
 });
 

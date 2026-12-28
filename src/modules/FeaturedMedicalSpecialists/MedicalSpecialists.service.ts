@@ -17,6 +17,7 @@ export async function getFeaturedMedicalSpecialists(): Promise<FeaturedMedicalSp
     role: "OPERATOR" as const,
     status: "ACCEPTED" as OperatorStatus,
     verificationStatus: "VERIFIED" as VerificationStatus,
+    accountStatus: { $ne: "INACTIVE" },
     reviewCount: { $gt: 0 },
   };
 

@@ -3,6 +3,7 @@ import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { createAuthMiddleware } from "better-auth/api";
 import { client, db } from "../config/db.ts";
 import { env } from "../config/env.ts";
+import { ACCOUNT_STATUSES } from "./account-status.ts";
 import { operatorProfileSchema } from "./validation/operator.schema.ts";
 
 // Password rule (user decision): at least 8 characters (minPasswordLength below)
@@ -29,16 +30,17 @@ export function getPasswordRuleError(password: unknown): string | null {
 }
 
 const PUBLIC_REGISTRATION_ROLES = ["PATIENT", "OPERATOR"] as const;
-const OPERATOR_STATUSES: Array<"PENDING" | "ACCEPTED" | "REJECTED" | "SUSPENDED"> = [
+const OPERATOR_STATUSES: Array<"PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED"> = [
   "PENDING",
   "ACCEPTED",
   "REJECTED",
-  "SUSPENDED",
+  "CANCELLED",
 ];
-const VERIFICATION_STATUSES: Array<"PENDING" | "VERIFIED" | "REJECTED"> = [
+const VERIFICATION_STATUSES: Array<"PENDING" | "VERIFIED" | "REJECTED" | "CANCELLED"> = [
   "PENDING",
   "VERIFIED",
   "REJECTED",
+  "CANCELLED",
 ];
 const DEFAULT_OPERATOR_AVAILABILITY = ["Saturday", "Monday", "Thursday"] as const;
 
@@ -100,6 +102,8 @@ export const auth = betterAuth({
       reviewCount: { type: "number", required: false, input: false },
       rating: { type: "number", required: false, input: false },
       status: { type: OPERATOR_STATUSES, required: false, input: false },
+      // Every role has this one. Only an admin can change it.
+      accountStatus: { type: [...ACCOUNT_STATUSES], required: false, input: false },
     },
   },
   emailAndPassword: {
@@ -129,7 +133,7 @@ export const auth = betterAuth({
       create: {
         before: async (user) => {
           const role = resolvePublicRole(user.role);
-          const data: Record<string, unknown> = { ...user, role };
+          const data: Record<string, unknown> = { ...user, role, accountStatus: "ACTIVE" };
 
           // Patients must not carry operator-only fields.
           if (role !== "OPERATOR") {
@@ -179,7 +183,7 @@ export const auth = betterAuth({
         // profile updates. Admin changes and validated profile edits happen
         // server-side, bypassing this hook.
         before: async (user) => {
-          const { role: _ignoredRole, ...rest } = user;
+          const { role: _ignoredRole, accountStatus: _ignoredAccountStatus, ...rest } = user;
           for (const field of OPERATOR_PROFILE_FIELDS) {
             delete rest[field];
           }

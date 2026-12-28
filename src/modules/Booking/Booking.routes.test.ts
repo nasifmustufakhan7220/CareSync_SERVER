@@ -189,7 +189,7 @@ describe("POST /api/v1/booking/createBooking — doctor eligibility (D-028)", ()
     await postBooking();
 
     expect(mongoMocks.findOne).toHaveBeenCalledWith(
-      { role: "OPERATOR", status: "ACCEPTED", verificationStatus: "VERIFIED", _id: doctorId },
+      { role: "OPERATOR", status: "ACCEPTED", verificationStatus: "VERIFIED", accountStatus: { $ne: "INACTIVE" }, _id: doctorId },
       { projection: { _id: 1 } },
     );
   });

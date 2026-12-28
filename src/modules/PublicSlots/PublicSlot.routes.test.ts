@@ -119,6 +119,7 @@ describe("GET /api/v1/slots", () => {
         role: "OPERATOR",
         status: "ACCEPTED",
         verificationStatus: "VERIFIED",
+        accountStatus: { $ne: "INACTIVE" },
         _id: new ObjectId(DOCTOR_ID),
       },
       { projection: { _id: 1 } },
@@ -137,7 +138,7 @@ describe("GET /api/v1/slots", () => {
   });
 
   it("returns 404 for an existing but ineligible doctor (eligibility filter finds nothing)", async () => {
-    // A PENDING, REJECTED, SUSPENDED or unverified operator does not match the
+    // A PENDING, REJECTED, CANCELLED or unverified operator does not match the
     // D-028 filter, so findOne returns null for it.
     mongoMocks.findOne.mockResolvedValue(null);
 

@@ -81,7 +81,7 @@ export async function createConsultationSlot(
   }
 
   // Step 3 (D-031, D-033, D-034, D-035): operator status authorization.
-  // Only PENDING and ACCEPTED may create slots. REJECTED, SUSPENDED, and any
+  // Only PENDING and ACCEPTED may create slots. REJECTED, CANCELLED, and any
   // missing or unknown status are blocked with the same 403 response.
   if (!operator.status || !SLOT_CREATE_ALLOWED_STATUSES.includes(operator.status)) {
     throw new AppError(403, "Your operator account is not eligible to create slots.");
@@ -188,7 +188,7 @@ export async function getOperatorConsultationSlots(
   }
 
   // D-030 / D-032: only PENDING and ACCEPTED operators may view their slots.
-  // REJECTED, SUSPENDED (and any missing or unknown status) are blocked.
+  // REJECTED, CANCELLED (and any missing or unknown status) are blocked.
   if (!operator.status || !SLOT_LIST_ALLOWED_STATUSES.includes(operator.status)) {
     throw new AppError(403, "Your operator account is not eligible to access slots.");
   }

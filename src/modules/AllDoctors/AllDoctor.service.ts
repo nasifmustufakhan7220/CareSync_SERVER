@@ -25,10 +25,12 @@ export const ALL_DOCTORS_PUBLIC_FIELDS = {
 } as const;
 
 // Eligibility rule confirmed in D-028 for every public doctor profile.
+// Deactivated accounts are hidden; a missing accountStatus counts as ACTIVE.
 export const PUBLIC_DOCTOR_ELIGIBILITY = {
   role: "OPERATOR",
   status: "ACCEPTED",
   verificationStatus: "VERIFIED",
+  accountStatus: { $ne: "INACTIVE" },
 } as const;
 
 function escapeRegex(value: string): string {

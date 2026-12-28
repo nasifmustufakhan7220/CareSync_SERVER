@@ -36,8 +36,8 @@ router.post("/token", async (req, res, next) => {
       throw new AppError(401, "Unauthorized");
     }
 
-    if (session.user.status === "SUSPENDED") {
-      throw new AppError(403, "Account is suspended");
+    if (session.user.accountStatus === "INACTIVE") {
+      throw new AppError(403, "Account is deactivated");
     }
 
     const token = await signAuthToken({

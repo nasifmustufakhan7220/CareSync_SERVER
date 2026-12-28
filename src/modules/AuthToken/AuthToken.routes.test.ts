@@ -90,11 +90,11 @@ describe("POST /api/v1/auth/token", () => {
     expect(response.body).toEqual({ message: "Unauthorized" });
   });
 
-  it("returns 403 for a suspended account (D-023)", async () => {
-    getSessionMock.mockResolvedValueOnce(makeSession({ status: "SUSPENDED" }));
+  it("returns 403 for a deactivated account (D-023)", async () => {
+    getSessionMock.mockResolvedValueOnce(makeSession({ accountStatus: "INACTIVE" }));
 
     const response = await request(app).post("/api/v1/auth/token").expect(403);
-    expect(response.body).toEqual({ message: "Account is suspended" });
+    expect(response.body).toEqual({ message: "Account is deactivated" });
   });
 
   it("hides unexpected session errors behind a safe 500", async () => {

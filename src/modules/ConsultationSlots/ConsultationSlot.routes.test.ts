@@ -350,7 +350,7 @@ describe("POST /api/v1/operator/slots", () => {
 
   it.each([
     ["REJECTED", "REJECTED"],
-    ["SUSPENDED", "SUSPENDED"],
+    ["CANCELLED", "CANCELLED"],
     ["missing", undefined],
     ["unknown", "SOMETHING_ELSE"],
   ])(
@@ -372,7 +372,7 @@ describe("POST /api/v1/operator/slots", () => {
   );
 
   it("checks operator status before slot business rules: blocked + past date gives 403, not 409", async () => {
-    mockCreatingOperator("SUSPENDED");
+    mockCreatingOperator("CANCELLED");
     const token = await operatorToken();
 
     const response = await request(app)
@@ -621,7 +621,7 @@ describe("GET /api/v1/operator/slots", () => {
     },
   );
 
-  it.each(["REJECTED", "SUSPENDED"])(
+  it.each(["REJECTED", "CANCELLED"])(
     "blocks a %s operator with 403 and never queries slots (D-030, D-032)",
     async (status) => {
       mockOperatorStatus(status);

@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 
-export type OperatorReviewStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "SUSPENDED";
-export type DoctorVerificationStatus = "PENDING" | "VERIFIED" | "REJECTED";
+export type OperatorReviewStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED";
+export type DoctorVerificationStatus = "PENDING" | "VERIFIED" | "REJECTED" | "CANCELLED";
 
 // The public fields read from Better Auth's MongoDB user document.
 export interface AllDoctorDocument {
@@ -10,6 +10,7 @@ export interface AllDoctorDocument {
   role?: "PATIENT" | "OPERATOR" | "ADMIN";
   status?: OperatorReviewStatus;
   verificationStatus?: DoctorVerificationStatus;
+  accountStatus?: "ACTIVE" | "INACTIVE";
   image?: string | null;
   imageUrl?: string | null;
   department?: string;

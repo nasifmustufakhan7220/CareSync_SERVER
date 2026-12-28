@@ -8,6 +8,7 @@ import publicSlotsRoutes from "../modules/PublicSlots/PublicSlot.routes.ts";
 import bookingRoutes from "../modules/Booking/Booking.routes.ts";
 import operatorQueueRoutes from "../modules/OperatorQueue/OperatorQueue.routes.ts";
 import patientAppointmentsRoutes from "../modules/PatientAppointments/PatientAppointments.routes.ts";
+import adminUsersRoutes from "../modules/AdminUsers/AdminUsers.routes.ts";
 
 const router = Router();
 
@@ -20,5 +21,6 @@ router.use("/slots", publicSlotsRoutes);
 router.use("/booking", bookingRoutes);
 router.use("/operator/queue", operatorQueueRoutes);
 router.use("/patient/appointments", patientAppointmentsRoutes);
+router.use("/admin/users", adminUsersRoutes);
 
 export default router;

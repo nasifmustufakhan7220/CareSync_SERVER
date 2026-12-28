@@ -24,7 +24,7 @@ describe("registration role allowlist and operator profile enforcement", () => {
       name: "Dr. Rahim",
       email: "rahim@example.com",
       role: "OPERATOR",
-      status: "SUSPENDED",
+      status: "CANCELLED",
       ...validOperatorFields,
     } as never);
 
@@ -75,10 +75,10 @@ describe("registration role allowlist and operator profile enforcement", () => {
   });
 
   it("recognizes all four operator review statuses", () => {
-    const allowedStatuses = ["PENDING", "ACCEPTED", "REJECTED", "SUSPENDED"] as const;
+    const allowedStatuses = ["PENDING", "ACCEPTED", "REJECTED", "CANCELLED"] as const;
 
     for (const status of allowedStatuses) {
-      expect(["PENDING", "ACCEPTED", "REJECTED", "SUSPENDED"]).toContain(status);
+      expect(["PENDING", "ACCEPTED", "REJECTED", "CANCELLED"]).toContain(status);
     }
   });
 

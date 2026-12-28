@@ -1,7 +1,7 @@
 import type { ObjectId } from "mongodb";
 
-export type OperatorStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "SUSPENDED";
-export type VerificationStatus = "PENDING" | "VERIFIED" | "REJECTED";
+export type OperatorStatus = "PENDING" | "ACCEPTED" | "REJECTED" | "CANCELLED";
+export type VerificationStatus = "PENDING" | "VERIFIED" | "REJECTED" | "CANCELLED";
 
 // The Mongo document shape read by the Featured Specialists service.
 // Private fields such as password, email, and BMDC/license are intentionally absent.
@@ -11,6 +11,7 @@ export interface FeaturedMedicalSpecialistDocument {
   role?: "OPERATOR";
   status?: OperatorStatus;
   verificationStatus?: VerificationStatus;
+  accountStatus?: "ACTIVE" | "INACTIVE";
   department?: string;
   specialtyTitle?: string;
   clinicAffiliation?: string;

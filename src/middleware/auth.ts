@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { jwtVerify, SignJWT } from "jose";
 import { env } from "../config/env.ts";
+import { checkAccount } from "../lib/account-status.ts";
 
 export interface AuthUser {
   userId: string;
@@ -37,6 +38,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return res.status(401).json({ message: "Unauthorized" });
   }
 
+  let user: AuthUser;
   try {
     const { payload } = await jwtVerify(token, secret, { algorithms: ["HS256"] });
 
@@ -44,11 +46,28 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       return res.status(401).json({ message: "Unauthorized" });
     }
 
-    req.user = { userId: payload.userId, role: payload.role };
-    next();
+    user = { userId: payload.userId, role: payload.role };
   } catch {
     return res.status(401).json({ message: "Unauthorized" });
   }
+
+  // The token lives for 7 days, so the account is checked again on every request:
+  // a changed role ends old tokens (401) and a deactivated account is blocked (403).
+  try {
+    const account = await checkAccount(user.userId, user.role);
+    if (account === "STALE") {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+    if (account === "INACTIVE") {
+      return res.status(403).json({ message: "Account is deactivated" });
+    }
+  } catch (error) {
+    // A database failure is a server error, not a bad token.
+    return next(error);
+  }
+
+  req.user = user;
+  next();
 }
 
 // Use after requireAuth. Rejects authenticated users with the wrong role.

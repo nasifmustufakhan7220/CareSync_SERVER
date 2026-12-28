@@ -1,7 +1,11 @@
 import type { NextFunction, Request, Response } from "express";
 
 import type { AppointmentIdParams } from "../../lib/validation/operator-queue.schema.ts";
-import { cancelPatientAppointment, getPatientAppointments } from "./PatientAppointments.service.ts";
+import {
+  cancelPatientAppointment,
+  getPatientAppointments,
+  getPatientCancelledAppointments,
+} from "./PatientAppointments.service.ts";
 
 // GET /patient/appointments
 export const getPatientAppointmentsHandler = async (
@@ -16,6 +20,26 @@ export const getPatientAppointmentsHandler = async (
     }
 
     const appointments = await getPatientAppointments(req.user.userId);
+    res.status(200).json({ appointments });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /patient/appointments/cancelled
+export const getPatientCancelledAppointmentsHandler = async (
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) => {
+  try {
+    if (!req.user) {
+      res.status(401).json({ message: "Unauthorized" });
+      return;
+    }
+
+    // Same response shape as the active list, so the client can reuse its schema.
+    const appointments = await getPatientCancelledAppointments(req.user.userId);
     res.status(200).json({ appointments });
   } catch (error) {
     next(error);

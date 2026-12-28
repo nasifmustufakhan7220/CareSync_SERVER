@@ -28,6 +28,7 @@ const pendingId = new ObjectId("65b000000000000000000003");
 const paidId = new ObjectId("65b000000000000000000004");
 
 const LIST_URL = "/api/v1/patient/appointments";
+const CANCELLED_URL = `${LIST_URL}/cancelled`;
 const cancelUrl = (id: string) => `${LIST_URL}/${id}/cancel`;
 
 function tokenFor(role: string, id = patientId.toHexString()) {
@@ -82,7 +83,7 @@ describe("GET /api/v1/patient/appointments", () => {
       .expect(200);
 
     // Ownership comes from the JWT, applied inside the query.
-    expect(mongoMocks.bookingsFind).toHaveBeenCalledWith({ patientId });
+    expect(mongoMocks.bookingsFind).toHaveBeenCalledWith({ patientId, status: { $ne: "Cancelled" } });
     expect(response.body.appointments).toEqual([
       {
         appointmentId: pendingId.toHexString(),
@@ -114,7 +115,7 @@ describe("GET /api/v1/patient/appointments", () => {
       .set("Authorization", `Bearer ${token}`)
       .expect(200);
 
-    expect(mongoMocks.bookingsFind).toHaveBeenCalledWith({ patientId });
+    expect(mongoMocks.bookingsFind).toHaveBeenCalledWith({ patientId, status: { $ne: "Cancelled" } });
   });
 
   it("rejects missing, malformed and expired tokens with 401", async () => {
@@ -129,6 +130,75 @@ describe("GET /api/v1/patient/appointments", () => {
     for (const role of ["OPERATOR", "ADMIN"]) {
       const token = await tokenFor(role);
       await request(app).get(LIST_URL).set("Authorization", `Bearer ${token}`).expect(403);
+    }
+    expect(mongoMocks.bookingsFind).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/v1/patient/appointments/cancelled", () => {
+  it("returns only the patient's own Cancelled appointments", async () => {
+    const cancelledId = new ObjectId("65b000000000000000000005");
+    mongoMocks.bookingsFind.mockReturnValue({
+      toArray: async () => [
+        { _id: cancelledId, patientId, slotId, consultationMode: "ONLINE", status: "Cancelled", paymentStatus: "Unpaid" },
+      ],
+    });
+    const token = await tokenFor("PATIENT");
+    const response = await request(app)
+      .get(CANCELLED_URL)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    // Ownership (from the JWT) and the Cancelled status are both in the query.
+    expect(mongoMocks.bookingsFind).toHaveBeenCalledWith({ patientId, status: "Cancelled" });
+    expect(response.body.appointments).toEqual([
+      {
+        appointmentId: cancelledId.toHexString(),
+        doctorName: "Dr. Example",
+        appointmentDate: "2099-01-15",
+        startTime: "10:00",
+        endTime: "10:30",
+        consultationMode: "ONLINE",
+        appointmentStatus: "Cancelled",
+        canCancel: false,
+      },
+    ]);
+  });
+
+  it("returns an empty list when the patient has no cancelled appointments", async () => {
+    mongoMocks.bookingsFind.mockReturnValue({ toArray: async () => [] });
+    const token = await tokenFor("PATIENT");
+    const response = await request(app)
+      .get(CANCELLED_URL)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    expect(response.body).toEqual({ appointments: [] });
+    expect(mongoMocks.slotsFind).not.toHaveBeenCalled();
+  });
+
+  it("ignores client-supplied patientId and status queries", async () => {
+    const token = await tokenFor("PATIENT");
+    await request(app)
+      .get(`${CANCELLED_URL}?patientId=${new ObjectId().toHexString()}&status[$ne]=x`)
+      .set("Authorization", `Bearer ${token}`)
+      .expect(200);
+
+    expect(mongoMocks.bookingsFind).toHaveBeenCalledWith({ patientId, status: "Cancelled" });
+  });
+
+  it("rejects missing, malformed and expired tokens with 401", async () => {
+    await request(app).get(CANCELLED_URL).expect(401);
+    await request(app).get(CANCELLED_URL).set("Authorization", "Bearer not-a-jwt").expect(401);
+    const expired = await expiredPatientToken();
+    await request(app).get(CANCELLED_URL).set("Authorization", `Bearer ${expired}`).expect(401);
+    expect(mongoMocks.bookingsFind).not.toHaveBeenCalled();
+  });
+
+  it("rejects OPERATOR and ADMIN roles with 403", async () => {
+    for (const role of ["OPERATOR", "ADMIN"]) {
+      const token = await tokenFor(role);
+      await request(app).get(CANCELLED_URL).set("Authorization", `Bearer ${token}`).expect(403);
     }
     expect(mongoMocks.bookingsFind).not.toHaveBeenCalled();
   });

@@ -27,15 +27,25 @@ function isCancellable(status: unknown, paymentStatus: unknown): boolean {
   return status === CANCELLABLE_STATUS && paymentStatus !== PAID_PAYMENT_STATUS;
 }
 
-// Returns only the logged-in patient's own appointments.
-// patientUserId always comes from the verified JWT, never from the client.
-export async function getPatientAppointments(
+// Which bookings a list should include, by stored status.
+// "active" = everything except Cancelled (My Appointments page).
+// "cancelled" = only Cancelled (Cancel Appointment page).
+type AppointmentListKind = "active" | "cancelled";
+
+// Shared by both lists. The status filter is a fixed server value, never user input.
+async function findPatientAppointments(
   patientUserId: string,
+  kind: AppointmentListKind,
 ): Promise<PatientAppointmentItem[]> {
   const patientId = new ObjectId(patientUserId);
+  const statusFilter =
+    kind === "cancelled" ? CANCELLED_STATUS : { $ne: CANCELLED_STATUS };
 
-  // Ownership is part of the query: only this patient's bookings.
-  const bookings = await db.collection("bookings").find({ patientId }).toArray();
+  // Ownership and status are both part of the query: only this patient's bookings.
+  const bookings = await db
+    .collection("bookings")
+    .find({ patientId, status: statusFilter })
+    .toArray();
 
   if (bookings.length === 0) {
     return [];
@@ -72,6 +82,21 @@ export async function getPatientAppointments(
   );
 
   return appointments;
+}
+
+// Returns the logged-in patient's own active (not Cancelled) appointments.
+// patientUserId always comes from the verified JWT, never from the client.
+export async function getPatientAppointments(
+  patientUserId: string,
+): Promise<PatientAppointmentItem[]> {
+  return findPatientAppointments(patientUserId, "active");
+}
+
+// Returns only the logged-in patient's own Cancelled appointments.
+export async function getPatientCancelledAppointments(
+  patientUserId: string,
+): Promise<PatientAppointmentItem[]> {
+  return findPatientAppointments(patientUserId, "cancelled");
 }
 
 // Cancels one of the patient's own appointments, then frees its slot.

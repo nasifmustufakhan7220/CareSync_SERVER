@@ -6,7 +6,7 @@ import { rateLimit } from "express-rate-limit";
 import { auth } from "./lib/auth.ts";
 import { env } from "./config/env.ts";
 import { AppError } from "./lib/errors.ts";
-import router from "./routes/index.ts";
+import router, { assignmentPathsRouter } from "./routes/index.ts";
 
 const app: Express = express();
 
@@ -71,6 +71,13 @@ app.get("/", (req: Request, res: Response) => {
 });
 
 app.use("/api/v1", (req: Request, res: Response) => {
+  res.status(404).json({ message: "Not Found" });
+});
+
+// The paths the assignment names without "/v1" (same routers, same checks, same limit).
+app.use("/api", apiLimiter, assignmentPathsRouter);
+
+app.use("/api", (req: Request, res: Response) => {
   res.status(404).json({ message: "Not Found" });
 });
 

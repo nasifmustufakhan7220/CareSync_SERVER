@@ -57,4 +57,20 @@ router.use("/patient/appointments", patientPrescriptionRoutes);
 router.use("/support-tickets", supportTicketsRoutes);
 router.use("/admin/support-tickets", adminSupportTicketsRoutes);
 
+// The assignment names these paths without "/v1": /api/analytics/operator,
+// /api/appointments, /api/slots and /api/admin/*. They are extra addresses for the
+// same routers as above, so the JWT, role and validation checks are identical.
+export const assignmentPathsRouter = Router();
+
+assignmentPathsRouter.use("/analytics", operatorAnalyticsRoutes);
+assignmentPathsRouter.use("/analytics", adminAnalyticsRoutes);
+assignmentPathsRouter.use("/appointments", patientAppointmentsRoutes);
+assignmentPathsRouter.use("/appointments", patientPrescriptionRoutes);
+assignmentPathsRouter.use("/slots", operatorSlotsRoutes);
+assignmentPathsRouter.use("/admin/users", adminLicenseDocumentRoutes);
+assignmentPathsRouter.use("/admin/users", adminUsersRoutes);
+assignmentPathsRouter.use("/admin/payments", adminPaymentsRoutes);
+assignmentPathsRouter.use("/admin/departments", adminDepartmentsRoutes);
+assignmentPathsRouter.use("/admin/support-tickets", adminSupportTicketsRoutes);
+
 export default router;

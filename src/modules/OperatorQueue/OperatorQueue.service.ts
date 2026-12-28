@@ -4,7 +4,7 @@ import { db } from "../../config/db.ts";
 import { AppError } from "../../lib/errors.ts";
 import { releaseExpiredBookings } from "../Payments/Payments.service.ts";
 import { getPrescribedAppointmentIds } from "../Prescriptions/Prescriptions.service.ts";
-import type { ConsultationProgress } from "../../lib/validation/operator-queue.schema.ts";
+import type { Attendance, ConsultationProgress } from "../../lib/validation/operator-queue.schema.ts";
 
 // One row of the operator's patient queue, sent to the dashboard.
 export interface OperatorQueueItem {
@@ -15,6 +15,8 @@ export interface OperatorQueueItem {
   startTime: string;
   consultationMode: string;
   consultationProgress: ConsultationProgress;
+  // Whether the patient came to the consultation. null = not marked yet.
+  attendance: Attendance | null;
   // Shown exactly as stored on the booking (for example "Pending", "Unpaid").
   bookingStatus: string;
   paymentStatus: string;
@@ -70,6 +72,7 @@ export async function getOperatorQueue(operatorUserId: string): Promise<Operator
       consultationMode: booking.consultationMode,
       // Bookings saved before this feature have no field yet, so they count as PENDING.
       consultationProgress: booking.consultationProgress ?? "PENDING",
+      attendance: booking.attendance ?? null,
       // Read-only: copied from the booking as stored, never calculated here.
       bookingStatus: booking.status ?? "",
       paymentStatus: booking.paymentStatus ?? "",
@@ -110,6 +113,29 @@ export async function updateConsultationProgress(
   }
 
   return { consultationProgress, bookingStatus };
+}
+
+// Marks whether the patient attended one of the operator's own paid appointments.
+// It only records attendance: status, progress and payment stay as they are.
+export async function updateAttendance(
+  operatorUserId: string,
+  appointmentId: string,
+  attendance: Attendance,
+): Promise<{ attendance: Attendance }> {
+  // Owner and status are in the filter, so another operator's appointment never matches.
+  const own = { _id: new ObjectId(appointmentId), doctorId: new ObjectId(operatorUserId) };
+  const result = await db.collection("bookings").updateOne(
+    { ...own, status: { $in: ["Confirmed", "Completed"] } },
+    { $set: { attendance } },
+  );
+
+  if (result.matchedCount === 0) {
+    const exists = await db.collection("bookings").findOne(own, { projection: { _id: 1 } });
+    if (!exists) throw new AppError(404, "Appointment not found");
+    throw new AppError(409, "Attendance can be marked for confirmed or completed appointments");
+  }
+
+  return { attendance };
 }
 
 // What the doctor may read about the patient of one own appointment (D-021).

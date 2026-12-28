@@ -4,14 +4,16 @@ import { requireAuth, requireRole } from "../../middleware/auth.ts";
 import { validate } from "../../middleware/validate.ts";
 import {
   appointmentIdParamsSchema,
+  updateAttendanceSchema,
   updateConsultationProgressSchema,
   type AppointmentIdParams,
+  type UpdateAttendanceInput,
 } from "../../lib/validation/operator-queue.schema.ts";
 import {
   getOperatorQueueHandler,
   updateConsultationProgressHandler,
 } from "./OperatorQueue.controller.ts";
-import { getQueuePatientDetails } from "./OperatorQueue.service.ts";
+import { getQueuePatientDetails, updateAttendance } from "./OperatorQueue.service.ts";
 
 const router = Router();
 
@@ -24,6 +26,20 @@ router.patch(
   requireRole("OPERATOR"),
   validate({ params: appointmentIdParamsSchema, body: updateConsultationProgressSchema }),
   updateConsultationProgressHandler,
+);
+
+// Mark whether the patient attended one own Confirmed or Completed appointment.
+router.patch(
+  "/:appointmentId/attendance",
+  requireAuth,
+  requireRole("OPERATOR"),
+  validate({ params: appointmentIdParamsSchema, body: updateAttendanceSchema }),
+  async (req, res) => {
+    const { appointmentId } = req.params as AppointmentIdParams;
+    const { attendance } = req.body as UpdateAttendanceInput;
+    const saved = await updateAttendance(req.user!.userId, appointmentId, attendance);
+    res.status(200).json({ appointmentId, ...saved });
+  },
 );
 
 // Symptoms and medical history of the patient of one own appointment (D-021).

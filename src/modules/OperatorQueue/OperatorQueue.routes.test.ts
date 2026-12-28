@@ -101,6 +101,7 @@ describe("GET /api/v1/operator/queue", () => {
         startTime: "10:00",
         consultationMode: "ONLINE",
         consultationProgress: "PENDING",
+        attendance: null,
         // Copied exactly as stored, not translated.
         bookingStatus: "Pending",
         paymentStatus: "Unpaid",

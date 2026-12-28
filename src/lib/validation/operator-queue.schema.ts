@@ -21,5 +21,18 @@ export const updateConsultationProgressSchema = z.strictObject({
   }),
 });
 
+// Attendance of the patient at the consultation. Not marked yet = no value stored.
+export const ATTENDANCE_VALUES = ["ATTENDED", "NOT_ATTENDED"] as const;
+
+export type Attendance = (typeof ATTENDANCE_VALUES)[number];
+
+// Request body for marking attendance. strictObject rejects any extra field.
+export const updateAttendanceSchema = z.strictObject({
+  attendance: z.enum(ATTENDANCE_VALUES, {
+    message: "Attendance must be ATTENDED or NOT_ATTENDED",
+  }),
+});
+
 export type AppointmentIdParams = z.infer<typeof appointmentIdParamsSchema>;
+export type UpdateAttendanceInput = z.infer<typeof updateAttendanceSchema>;
 export type UpdateConsultationProgressInput = z.infer<typeof updateConsultationProgressSchema>;

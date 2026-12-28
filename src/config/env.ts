@@ -22,6 +22,9 @@ const envSchema = z.object({
   // Without these two, everything works except online payment.
   SSLCOMMERZ_STORE_ID: optionalText,
   SSLCOMMERZ_STORE_PASSWORD: optionalText,
+  // Without these two, everything works except the AI Health Assistant.
+  GEMENIE_API_KEY: optionalText,
+  GEMENIE_AI_MODEL: optionalText,
   // Anything except "true" uses the sandbox (test money).
   SSLCOMMERZ_LIVE: optionalText.transform((value) => value === "true"),
 });

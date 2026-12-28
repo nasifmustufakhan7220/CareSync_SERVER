@@ -14,6 +14,7 @@ import { patientPaymentsRoutes, paymentCallbackRoutes } from "../modules/Payment
 import operatorAnalyticsRoutes from "../modules/OperatorAnalytics/OperatorAnalytics.routes.ts";
 import adminAnalyticsRoutes from "../modules/AdminAnalytics/AdminAnalytics.routes.ts";
 import adminPaymentsRoutes from "../modules/AdminPayments/AdminPayments.routes.ts";
+import aiAssistantRoutes from "../modules/AiAssistant/AiAssistant.routes.ts";
 
 const router = Router();
 
@@ -33,5 +34,6 @@ router.use("/patient/payments", patientPaymentsRoutes);
 router.use("/payments/sslcommerz", paymentCallbackRoutes);
 router.use("/analytics", operatorAnalyticsRoutes);
 router.use("/analytics", adminAnalyticsRoutes);
+router.use("/ai-assistant", aiAssistantRoutes);
 
 export default router;

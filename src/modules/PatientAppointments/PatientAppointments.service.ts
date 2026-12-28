@@ -1,0 +1,118 @@
+import { ObjectId } from "mongodb";
+
+import { db } from "../../config/db.ts";
+import { AppError } from "../../lib/errors.ts";
+
+// Stored booking values (D-009, D-010). Written by Booking.service.ts.
+const CANCELLABLE_STATUS = "Pending";
+const CANCELLED_STATUS = "Cancelled";
+const PAID_PAYMENT_STATUS = "Paid";
+
+// One appointment as shown on the patient's My Appointments page.
+export interface PatientAppointmentItem {
+  appointmentId: string;
+  doctorName: string;
+  appointmentDate: string;
+  startTime: string;
+  endTime: string;
+  consultationMode: string;
+  // Exactly as stored in the booking's `status` field (for example "Pending").
+  appointmentStatus: string;
+  // Decided here on the server, so the page never has to repeat the rule.
+  canCancel: boolean;
+}
+
+// The cancel rule in one place: Pending and not paid.
+function isCancellable(status: unknown, paymentStatus: unknown): boolean {
+  return status === CANCELLABLE_STATUS && paymentStatus !== PAID_PAYMENT_STATUS;
+}
+
+// Returns only the logged-in patient's own appointments.
+// patientUserId always comes from the verified JWT, never from the client.
+export async function getPatientAppointments(
+  patientUserId: string,
+): Promise<PatientAppointmentItem[]> {
+  const patientId = new ObjectId(patientUserId);
+
+  // Ownership is part of the query: only this patient's bookings.
+  const bookings = await db.collection("bookings").find({ patientId }).toArray();
+
+  if (bookings.length === 0) {
+    return [];
+  }
+
+  // Doctor name, date and times live on the slot. One query for all slots.
+  const slotIds = bookings.map((booking) => booking.slotId);
+  const slots = await db
+    .collection("consultationSlots")
+    .find(
+      { _id: { $in: slotIds } },
+      { projection: { doctorName: 1, date: 1, startTime: 1, endTime: 1 } },
+    )
+    .toArray();
+
+  const appointments: PatientAppointmentItem[] = bookings.map((booking) => {
+    const slot = slots.find((s) => s._id.equals(booking.slotId));
+
+    return {
+      appointmentId: booking._id.toString(),
+      doctorName: slot?.doctorName ?? "",
+      appointmentDate: slot?.date ?? "",
+      startTime: slot?.startTime ?? "",
+      endTime: slot?.endTime ?? "",
+      consultationMode: booking.consultationMode,
+      appointmentStatus: booking.status ?? "",
+      canCancel: isCancellable(booking.status, booking.paymentStatus),
+    };
+  });
+
+  // Earliest appointment first ("2026-12-28" + "09:00" strings sort correctly).
+  appointments.sort((a, b) =>
+    (a.appointmentDate + a.startTime).localeCompare(b.appointmentDate + b.startTime),
+  );
+
+  return appointments;
+}
+
+// Cancels one of the patient's own appointments, then frees its slot.
+export async function cancelPatientAppointment(
+  patientUserId: string,
+  appointmentId: string,
+): Promise<{ appointmentId: string; appointmentStatus: string }> {
+  const patientId = new ObjectId(patientUserId);
+  const bookingId = new ObjectId(appointmentId);
+
+  // Owner + Pending + not Paid are all inside the filter, so the check and the
+  // update happen in one step. Nobody else's booking can ever match.
+  const cancelled = await db.collection("bookings").findOneAndUpdate(
+    {
+      _id: bookingId,
+      patientId,
+      status: CANCELLABLE_STATUS,
+      paymentStatus: { $ne: PAID_PAYMENT_STATUS },
+    },
+    { $set: { status: CANCELLED_STATUS } },
+  );
+
+  if (!cancelled) {
+    // Find out why, but only among this patient's own bookings.
+    const ownBooking = await db
+      .collection("bookings")
+      .findOne({ _id: bookingId, patientId }, { projection: { _id: 1 } });
+
+    // 404 (not 403) so nobody learns whether another patient's booking exists.
+    if (!ownBooking) {
+      throw new AppError(404, "Appointment not found");
+    }
+    throw new AppError(409, "This appointment can no longer be cancelled");
+  }
+
+  // Free the slot so it can be booked again. The unique booking index already
+  // ignores Cancelled bookings (Booking.service.ts).
+  await db.collection("consultationSlots").updateOne(
+    { _id: cancelled.slotId, status: "Booked" },
+    { $set: { status: "Available", updatedAt: new Date() } },
+  );
+
+  return { appointmentId, appointmentStatus: CANCELLED_STATUS };
+}

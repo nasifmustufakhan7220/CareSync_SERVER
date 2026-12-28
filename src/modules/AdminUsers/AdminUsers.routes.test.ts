@@ -24,6 +24,7 @@ vi.mock("../../config/db.ts", () => ({
 const adminId = "65c000000000000000000001";
 const targetId = "65c000000000000000000002";
 const BASE = "/api/v1/admin/users";
+const updatedAt = "2026-12-28T00:00:00.000Z";
 
 const pendingOperator = {
   _id: new ObjectId(targetId),
@@ -38,9 +39,10 @@ const pendingOperator = {
   consultationFeeBdt: 1500,
   clinicAffiliation: "Example Hospital",
   city: "Dhaka",
+  updatedAt: new Date(updatedAt),
 };
 const approvedOperator = { ...pendingOperator, status: "ACCEPTED", verificationStatus: "VERIFIED" };
-const patient = { _id: new ObjectId(targetId), name: "Rahim", email: "r@example.com", role: "PATIENT" };
+const patient = { _id: new ObjectId(targetId), name: "Rahim", email: "r@example.com", role: "PATIENT", updatedAt: new Date(updatedAt) };
 const otherAdmin = { ...patient, role: "ADMIN" };
 
 async function send(method: "get" | "patch", path: string, body?: object, role = "ADMIN") {
@@ -69,7 +71,7 @@ describe("access control", () => {
   const routes = [
     ["get", "", undefined],
     ["get", `/${targetId}`, undefined],
-    ["patch", `/${targetId}/verification`, { action: "APPROVE" }],
+    ["patch", `/${targetId}/verification`, { action: "APPROVE", updatedAt }],
     ["patch", `/${targetId}/account-status`, { accountStatus: "INACTIVE" }],
     ["patch", `/${targetId}/role`, { role: "ADMIN" }],
   ] as const;
@@ -154,7 +156,7 @@ describe("PATCH verification", () => {
     ["REJECT", "REJECTED", "REJECTED"],
     ["CANCEL", "CANCELLED", "CANCELLED"],
   ])("%s sets %s + %s in one update of a pending application", async (action, verificationStatus, status) => {
-    expect((await send("patch", `/${targetId}/verification`, { action })).status).toBe(200);
+    expect((await send("patch", `/${targetId}/verification`, { action, updatedAt })).status).toBe(200);
     expect(mongo.updateOne).toHaveBeenCalledOnce();
     expect(mongo.updateOne.mock.calls[0][0]).toMatchObject({ status: "PENDING", verificationStatus: "PENDING" });
     expect(savedChanges()).toEqual({ verificationStatus, status, updatedAt: expect.any(Date) });
@@ -162,11 +164,11 @@ describe("PATCH verification", () => {
 
   it("does not approve an incomplete profile, but can reject it", async () => {
     mongo.findOne.mockResolvedValue({ ...pendingOperator, bmdcLicenseNumber: "", consultationFeeBdt: 0 });
-    const res = await send("patch", `/${targetId}/verification`, { action: "APPROVE" });
+    const res = await send("patch", `/${targetId}/verification`, { action: "APPROVE", updatedAt });
     expect(res.status).toBe(409);
     expect(res.body.message).toContain("bmdcLicenseNumber, consultationFeeBdt");
     expect(mongo.updateOne).not.toHaveBeenCalled();
-    expect((await send("patch", `/${targetId}/verification`, { action: "REJECT" })).status).toBe(200);
+    expect((await send("patch", `/${targetId}/verification`, { action: "REJECT", updatedAt })).status).toBe(200);
   });
 
   it.each([
@@ -175,17 +177,23 @@ describe("PATCH verification", () => {
     ["a patient", patient],
   ])("returns 409 for %s", async (_label, user) => {
     mongo.findOne.mockResolvedValue(user);
-    expect((await send("patch", `/${targetId}/verification`, { action: "APPROVE" })).status).toBe(409);
+    expect((await send("patch", `/${targetId}/verification`, { action: "APPROVE", updatedAt })).status).toBe(409);
     expect(mongo.updateOne).not.toHaveBeenCalled();
   });
 
   it("returns 409 when another admin decided first", async () => {
     mongo.updateOne.mockResolvedValue({ matchedCount: 0 });
-    expect((await send("patch", `/${targetId}/verification`, { action: "APPROVE" })).status).toBe(409);
+    expect((await send("patch", `/${targetId}/verification`, { action: "APPROVE", updatedAt })).status).toBe(409);
+  });
+
+  it("returns 409 when the doctor changed the profile after the admin opened it", async () => {
+    const body = { action: "APPROVE", updatedAt: "2026-12-27T00:00:00.000Z" };
+    expect((await send("patch", `/${targetId}/verification`, body)).status).toBe(409);
+    expect(mongo.updateOne).not.toHaveBeenCalled();
   });
 
   it("rejects unknown actions and extra fields with 422", async () => {
-    for (const body of [{ action: "VERIFY" }, { action: "APPROVE", status: "ACCEPTED" }, {}]) {
+    for (const body of [{ action: "VERIFY", updatedAt }, { action: "APPROVE", updatedAt, status: "ACCEPTED" }, { action: "APPROVE" }]) {
       expect((await send("patch", `/${targetId}/verification`, body)).status).toBe(422);
     }
   });

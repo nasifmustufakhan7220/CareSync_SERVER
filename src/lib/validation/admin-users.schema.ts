@@ -32,6 +32,8 @@ export const adminUserIdParamSchema = z.strictObject({
 
 export const verificationActionSchema = z.strictObject({
   action: z.enum(VERIFICATION_ACTIONS),
+  // updatedAt of the profile the admin was looking at (see getAdminUser).
+  updatedAt: z.iso.datetime().nullable(),
 });
 
 export const accountStatusSchema = z.strictObject({

@@ -37,6 +37,7 @@ export const ADMIN_USER_PROJECTION = {
   imageUrl: 1,
   role: 1,
   createdAt: 1,
+  updatedAt: 1,
   accountStatus: 1,
   status: 1,
   verificationStatus: 1,
@@ -66,6 +67,8 @@ export interface AdminUserItem {
 }
 
 export interface AdminUserDetails extends AdminUserItem {
+  // Sent back with a review, so an admin never approves data they have not seen.
+  updatedAt: string | null;
   operatorProfile: {
     bmdcLicenseNumber: string | null;
     consultationFeeBdt: number | null;
@@ -114,6 +117,10 @@ export function isApprovedOperator(user: AdminUserDocument): boolean {
   );
 }
 
+function toIsoDate(value: unknown): string | null {
+  return value instanceof Date ? value.toISOString() : null;
+}
+
 export function toAdminUserItem(user: AdminUserDocument): AdminUserItem {
   const isOperator = user.role === "OPERATOR";
   return {
@@ -122,7 +129,7 @@ export function toAdminUserItem(user: AdminUserDocument): AdminUserItem {
     email: user.email ?? "",
     imageUrl: user.imageUrl?.trim() || user.image?.trim() || null,
     role: user.role ?? "PATIENT",
-    createdAt: user.createdAt instanceof Date ? user.createdAt.toISOString() : null,
+    createdAt: toIsoDate(user.createdAt),
     accountStatus: toAccountStatus(user.accountStatus),
     status: isOperator ? (user.status ?? null) : null,
     verificationStatus: isOperator ? (user.verificationStatus ?? null) : null,
@@ -139,6 +146,7 @@ export function toAdminUserDetails(user: AdminUserDocument, adminId: string): Ad
 
   return {
     ...item,
+    updatedAt: toIsoDate(user.updatedAt),
     operatorProfile: isOperator
       ? {
           bmdcLicenseNumber: user.bmdcLicenseNumber || null,

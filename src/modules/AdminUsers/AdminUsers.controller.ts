@@ -24,7 +24,7 @@ export async function getAdminUserHandler(req: Request, res: Response) {
 
 export async function reviewOperatorHandler(req: Request, res: Response) {
   const { userId } = req.params as AdminUserIdParam;
-  res.status(200).json(await reviewOperator(userId, req.body.action, req.user!.userId));
+  res.status(200).json(await reviewOperator(userId, req.body.action, req.body.updatedAt, req.user!.userId));
 }
 
 export async function setAccountStatusHandler(req: Request, res: Response) {

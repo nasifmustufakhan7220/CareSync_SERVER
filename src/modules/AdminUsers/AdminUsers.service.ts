@@ -47,7 +47,7 @@ const EMPTY_PROFILE_PROJECTION = Object.fromEntries(
   Object.keys(EMPTY_OPERATOR_PROFILE).map((field) => [field, 1]),
 );
 
-const CHANGED_MESSAGE = "This user was changed by someone else. Reload and try again.";
+const CHANGED_MESSAGE = "This user was changed in the meantime. Check the latest details and try again.";
 
 function users() {
   return db.collection<AdminUserDocument>("user");
@@ -102,6 +102,7 @@ export async function getAdminUser(userId: string, adminId: string): Promise<Adm
 export async function reviewOperator(
   userId: string,
   action: VerificationAction,
+  seenUpdatedAt: string | null,
   adminId: string,
 ): Promise<AdminUserDetails> {
   const user = await findUser(userId);
@@ -112,6 +113,10 @@ export async function reviewOperator(
   if (!isPendingApplication(user)) {
     throw new AppError(409, "Only a pending application can be reviewed");
   }
+  const updatedAt = user.updatedAt instanceof Date ? user.updatedAt : null;
+  if ((updatedAt?.toISOString() ?? null) !== seenUpdatedAt) {
+    throw new AppError(409, CHANGED_MESSAGE);
+  }
   if (action === "APPROVE") {
     const missing = getMissingProfileFields(user);
     if (missing.length > 0) {
@@ -119,9 +124,16 @@ export async function reviewOperator(
     }
   }
 
-  // The filter repeats the rule, so two admins cannot both decide.
+  // The filter repeats the rule, so two admins cannot both decide
+  // and the doctor cannot change the profile at the same moment.
   const result = await users().updateOne(
-    { _id: user._id, role: "OPERATOR", status: "PENDING", verificationStatus: "PENDING" },
+    {
+      _id: user._id,
+      role: "OPERATOR",
+      status: "PENDING",
+      verificationStatus: "PENDING",
+      updatedAt: updatedAt as Date,
+    },
     { $set: { ...VERIFICATION_RESULT[action], updatedAt: new Date() } },
   );
   if (result.matchedCount === 0) throw new AppError(409, CHANGED_MESSAGE);

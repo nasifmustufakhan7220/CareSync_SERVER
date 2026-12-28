@@ -16,6 +16,7 @@ interface OperatorDoctorRecord {
   _id: ObjectId;
   name: string;
   clinicAffiliation?: string;
+  consultationFeeBdt?: number;
   status?: string;
 }
 
@@ -67,12 +68,12 @@ export async function createConsultationSlot(
   const operatorId = new ObjectId(operatorUserId);
 
   // Step 2: find this operator's doctor record in the "user" collection (D-029).
-  // Only _id, name, clinicAffiliation and status are read (never password or email).
+  // Only _id, name, clinicAffiliation, consultationFeeBdt and status are read (never password or email).
   const operator = await db
     .collection<OperatorDoctorRecord>("user")
     .findOne(
       { _id: operatorId, role: "OPERATOR" },
-      { projection: { _id: 1, name: 1, clinicAffiliation: 1, status: 1 } },
+      { projection: { _id: 1, name: 1, clinicAffiliation: 1, consultationFeeBdt: 1, status: 1 } },
     );
 
   if (!operator) {
@@ -94,6 +95,13 @@ export async function createConsultationSlot(
       403,
       "Operator doctor profile is missing required clinic information",
     );
+  }
+
+  // Step 4b (user decision): the slot fee is always the doctor's profile fee
+  // (consultationFeeBdt, BDT). The request body cannot set a fee.
+  const consultationFee = operator.consultationFeeBdt;
+  if (typeof consultationFee !== "number" || !Number.isInteger(consultationFee) || consultationFee < 1) {
+    throw new AppError(403, "Operator doctor profile is missing a valid consultation fee");
   }
 
   // Step 5a (D-020): past slots are not allowed. Dhaka time is used for every slot.
@@ -131,7 +139,7 @@ export async function createConsultationSlot(
     date: input.date,
     startTime: input.startTime,
     endTime: input.endTime,
-    consultationFee: input.consultationFee,
+    consultationFee,
     consultationMode: input.consultationMode,
     createdBy: { operatorId },
     status: "Available",

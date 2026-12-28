@@ -144,3 +144,66 @@ describe("POST /api/v1/booking/createBooking — duplicate protection", () => {
     expect(mongoMocks.insertOne).toHaveBeenCalledTimes(1);
   });
 });
+
+// Sends any body as a logged-in patient (for the validation tests).
+async function postBody(body: unknown) {
+  const token = await patientToken();
+  return request(app)
+    .post("/api/v1/booking/createBooking")
+    .set("Authorization", `Bearer ${token}`)
+    .send(body as object);
+}
+
+describe("POST /api/v1/booking/createBooking — input validation", () => {
+  it.each([
+    ["an invalid slotId", { ...validBody, slotId: "bad" }],
+    ["an injection-shaped slotId", { ...validBody, slotId: { $gt: "" } }],
+    ["a missing slotId", { contactPhone: "01700000000", symptoms: "Headache" }],
+    ["blank symptoms", { ...validBody, symptoms: "   " }],
+    ["a missing contactPhone", { slotId: validBody.slotId, symptoms: "Headache" }],
+    ["an extra status field", { ...validBody, status: "Confirmed" }],
+    ["an extra paymentStatus field", { ...validBody, paymentStatus: "Paid" }],
+    ["an extra patientId field", { ...validBody, patientId: new ObjectId().toHexString() }],
+  ])("rejects %s with 422 before touching the database", async (_label, body) => {
+    const response = await postBody(body);
+
+    expect(response.status).toBe(422);
+    expect(mongoMocks.findOne).not.toHaveBeenCalled();
+    expect(mongoMocks.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(mongoMocks.insertOne).not.toHaveBeenCalled();
+  });
+
+  it("accepts a body without the optional consultationMode and medicalHistory", async () => {
+    const response = await postBody({
+      slotId: validBody.slotId,
+      contactPhone: "01700000000",
+      symptoms: "Headache",
+    });
+
+    expect(response.status).toBe(201);
+  });
+});
+
+describe("POST /api/v1/booking/createBooking — doctor eligibility (D-028)", () => {
+  it("checks the slot's doctor against the public eligibility rule", async () => {
+    await postBooking();
+
+    expect(mongoMocks.findOne).toHaveBeenCalledWith(
+      { role: "OPERATOR", status: "ACCEPTED", verificationStatus: "VERIFIED", _id: doctorId },
+      { projection: { _id: 1 } },
+    );
+  });
+
+  it("returns 404 and does not lock the slot when the doctor is not publicly eligible", async () => {
+    // First findOne = the slot; second findOne = the doctor lookup (not eligible).
+    mongoMocks.findOne.mockReset();
+    mongoMocks.findOne.mockResolvedValueOnce(futureSlot).mockResolvedValueOnce(null);
+
+    const response = await postBooking();
+
+    expect(response.status).toBe(404);
+    expect(response.body).toEqual({ message: "Consultation slot not found" });
+    expect(mongoMocks.findOneAndUpdate).not.toHaveBeenCalled();
+    expect(mongoMocks.insertOne).not.toHaveBeenCalled();
+  });
+});

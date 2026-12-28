@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auth } from "./auth.ts";
+import { auth, getPasswordRuleError } from "./auth.ts";
 
 const hooks = auth.options.databaseHooks?.user;
 
@@ -175,5 +175,23 @@ describe("registration role allowlist and operator profile enforcement", () => {
     expect(result?.data).not.toHaveProperty("experienceYears");
     expect(result?.data).not.toHaveProperty("reviewCount");
     expect(result?.data).not.toHaveProperty("rating");
+  });
+});
+
+describe("password rule (8+ chars with uppercase, lowercase and a number)", () => {
+  it("accepts a password that meets every rule", () => {
+    expect(getPasswordRuleError("QaTest2026")).toBeNull();
+  });
+
+  it.each([
+    ["abcdefg1", "uppercase"],
+    ["ABCDEFG1", "lowercase"],
+    ["Abcdefgh", "number"],
+  ])("rejects %s (missing %s)", (password, missing) => {
+    expect(getPasswordRuleError(password)).toContain(missing);
+  });
+
+  it("has a before hook configured for password-setting endpoints", () => {
+    expect(auth.options.hooks?.before).toBeTypeOf("function");
   });
 });

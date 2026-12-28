@@ -3,6 +3,7 @@ import { db } from "../../config/db.ts";
 import type { CreateBookingInput } from "./Booking.model.ts";
 import { AppError } from "../../lib/errors.ts";
 import { getDhakaNow } from "../ConsultationSlots/ConsultationSlot.service.ts";
+import { PUBLIC_DOCTOR_ELIGIBILITY } from "../AllDoctors/AllDoctor.service.ts";
 
 // MongoDB's error code for "this value already exists in a unique index".
 const DUPLICATE_KEY_ERROR_CODE = 11000;
@@ -27,6 +28,15 @@ export const  createBooking = async (patientUserId: string, input:CreateBookingI
     const slotId = new ObjectId(input.slotId);
     const slotCollection = await db.collection("consultationSlots").findOne({ _id: slotId });
     if(!slotCollection) throw new AppError(404, "Consultation slot not found");
+
+    // D-028: only a publicly eligible doctor's slots can be booked. Knowing a
+    // hidden doctor's slot ID is not enough. Same 404 as a missing slot, so
+    // nobody learns that the slot exists.
+    const eligibleDoctor = await db.collection("user").findOne(
+        { ...PUBLIC_DOCTOR_ELIGIBILITY, _id: slotCollection.doctorId },
+        { projection: { _id: 1 } },
+    );
+    if (!eligibleDoctor) throw new AppError(404, "Consultation slot not found");
 
     const now = getDhakaNow();
     const isPast = slotCollection.date < now.date || (slotCollection.date === now.date && slotCollection.startTime <= now.time);

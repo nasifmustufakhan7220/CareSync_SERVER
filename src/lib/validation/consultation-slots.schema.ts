@@ -18,19 +18,14 @@ const timeSchema = z
   .string()
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Time must use HH:mm format");
 
-// Strict object: the client may send ONLY these five fields. Any identity or
-// relationship field (doctorId, doctorName, clinicAffiliation, operatorId,
+// Strict object: the client may send ONLY these four fields. Any identity or
+// relationship field (doctorId, doctorName, clinicAffiliation, consultationFee, operatorId,
 // role, status, ...) is rejected before the handler runs.
 export const createConsultationSlotSchema = z
   .strictObject({
     date: dateSchema,
     startTime: timeSchema,
     endTime: timeSchema,
-    consultationFee: z
-      .number()
-      .int("Consultation fee must be a whole number of BDT")
-      .min(1, "Consultation fee must be at least 1 BDT")
-      .max(100000, "Consultation fee must be at most 100000 BDT"),
     consultationMode: z.enum(["IN_PERSON", "ONLINE"]),
   })
   .refine((slot) => slot.endTime > slot.startTime, {

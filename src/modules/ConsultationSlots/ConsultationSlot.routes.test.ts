@@ -28,7 +28,6 @@ const validBody = {
   date: futureDate,
   startTime: "10:00",
   endTime: "11:00",
-  consultationFee: 1500,
   consultationMode: "IN_PERSON",
 };
 
@@ -68,6 +67,7 @@ beforeEach(() => {
     _id: operatorId,
     name: "Dr. Example",
     clinicAffiliation: "Example Hospital",
+    consultationFeeBdt: 1500,
     status: "ACCEPTED",
     email: "private@example.com",
     password: "private-hash",
@@ -90,7 +90,7 @@ describe("POST /api/v1/operator/slots", () => {
     expect(mongoMocks.collection).toHaveBeenCalledWith("consultationSlots");
     expect(mongoMocks.findOne).toHaveBeenCalledWith(
       { _id: operatorId, role: "OPERATOR" },
-      { projection: { _id: 1, name: 1, clinicAffiliation: 1, status: 1 } },
+      { projection: { _id: 1, name: 1, clinicAffiliation: 1, consultationFeeBdt: 1, status: 1 } },
     );
     expect(mongoMocks.countDocuments).toHaveBeenCalledWith(
       {
@@ -144,6 +144,7 @@ describe("POST /api/v1/operator/slots", () => {
       _id: secondOperatorId,
       name: "Dr. Second",
       clinicAffiliation: "Second Clinic",
+      consultationFeeBdt: 1500,
       status: "ACCEPTED",
     });
 
@@ -235,8 +236,8 @@ describe("POST /api/v1/operator/slots", () => {
       {},
       { ...validBody, endTime: "10:00" },
       { ...validBody, endTime: "09:30" },
-      { ...validBody, consultationFee: -100 },
-      { ...validBody, consultationFee: 12.5 },
+      // The fee always comes from the doctor's profile; a client fee is an unknown key.
+      { ...validBody, consultationFee: 1 },
       { ...validBody, consultationMode: "PHONE" },
       { ...validBody, date: "2026-02-30" },
       { ...validBody, startTime: "25:00" },
@@ -322,6 +323,7 @@ describe("POST /api/v1/operator/slots", () => {
       _id: operatorId,
       name: "Dr. Example",
       clinicAffiliation: "Example Hospital",
+      consultationFeeBdt: 1500,
       status,
     });
   }
@@ -382,6 +384,53 @@ describe("POST /api/v1/operator/slots", () => {
     expect(response.body).toEqual({ message: notEligibleMessage });
     expect(mongoMocks.insertOne).not.toHaveBeenCalled();
   });
+});
+
+describe("POST /api/v1/operator/slots — fee from the doctor profile", () => {
+  it("copies the profile consultationFeeBdt into the slot", async () => {
+    mongoMocks.findOne.mockResolvedValue({
+      _id: operatorId,
+      name: "Dr. Example",
+      clinicAffiliation: "Example Hospital",
+      consultationFeeBdt: 900,
+      status: "ACCEPTED",
+    });
+    const token = await operatorToken();
+
+    const response = await request(app)
+      .post("/api/v1/operator/slots")
+      .set("Authorization", `Bearer ${token}`)
+      .send(validBody)
+      .expect(201);
+
+    expect(mongoMocks.insertOne.mock.calls[0][0].consultationFee).toBe(900);
+    expect(response.body.consultationFee).toBe(900);
+  });
+
+  it.each([undefined, 0, 12.5, "1500"])(
+    "returns 403 and inserts nothing when the profile fee is %s",
+    async (consultationFeeBdt) => {
+      mongoMocks.findOne.mockResolvedValue({
+        _id: operatorId,
+        name: "Dr. Example",
+        clinicAffiliation: "Example Hospital",
+        consultationFeeBdt,
+        status: "ACCEPTED",
+      });
+      const token = await operatorToken();
+
+      const response = await request(app)
+        .post("/api/v1/operator/slots")
+        .set("Authorization", `Bearer ${token}`)
+        .send(validBody)
+        .expect(403);
+
+      expect(response.body).toEqual({
+        message: "Operator doctor profile is missing a valid consultation fee",
+      });
+      expect(mongoMocks.insertOne).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("GET /api/v1/operator/slots", () => {

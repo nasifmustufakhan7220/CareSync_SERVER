@@ -25,7 +25,13 @@ const VERIFICATION_RESULT = {
   APPROVE: { verificationStatus: "VERIFIED", status: "ACCEPTED" },
   REJECT: { verificationStatus: "REJECTED", status: "REJECTED" },
   CANCEL: { verificationStatus: "CANCELLED", status: "CANCELLED" },
+  // Badge removed: the doctor waits for review again and can be approved again.
+  REVOKE: { verificationStatus: "PENDING", status: "PENDING" },
 } as const;
+
+// What the doctor must be right now for each action to be allowed.
+const PENDING_STATE = { status: "PENDING", verificationStatus: "PENDING" } as const;
+const APPROVED_STATE = { status: "ACCEPTED", verificationStatus: "VERIFIED" } as const;
 
 // Empty doctor fields given to a user who becomes an operator.
 const EMPTY_OPERATOR_PROFILE = {
@@ -110,7 +116,11 @@ export async function reviewOperator(
   if (user.role !== "OPERATOR") {
     throw new AppError(409, "Only doctor/operator accounts can be verified");
   }
-  if (!isPendingApplication(user)) {
+  if (action === "REVOKE") {
+    if (!isApprovedOperator(user)) {
+      throw new AppError(409, "Only a verified doctor's badge can be removed");
+    }
+  } else if (!isPendingApplication(user)) {
     throw new AppError(409, "Only a pending application can be reviewed");
   }
   const updatedAt = user.updatedAt instanceof Date ? user.updatedAt : null;
@@ -130,8 +140,7 @@ export async function reviewOperator(
     {
       _id: user._id,
       role: "OPERATOR",
-      status: "PENDING",
-      verificationStatus: "PENDING",
+      ...(action === "REVOKE" ? APPROVED_STATE : PENDING_STATE),
       updatedAt: updatedAt as Date,
     },
     { $set: { ...VERIFICATION_RESULT[action], updatedAt: new Date() } },

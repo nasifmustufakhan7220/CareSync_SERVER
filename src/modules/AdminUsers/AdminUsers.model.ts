@@ -112,6 +112,7 @@ export interface AdminUserDetails extends AdminUserItem {
   permissions: {
     canApprove: boolean;
     canRejectOrCancel: boolean;
+    canRemoveBadge: boolean;
     canActivate: boolean;
     canDeactivate: boolean;
     canChangeRole: boolean;
@@ -191,6 +192,8 @@ export function toAdminUserDetails(user: AdminUserDocument, adminId: string): Ad
     permissions: {
       canApprove: isPending && missingFields.length === 0,
       canRejectOrCancel: isPending,
+      // Taking the verified badge away is only possible while the doctor has it.
+      canRemoveBadge: isApprovedOperator(user),
       canActivate: item.accountStatus === "INACTIVE",
       canDeactivate: item.accountStatus === "ACTIVE" && isApprovedOperator(user),
       canChangeRole: item.id !== adminId,

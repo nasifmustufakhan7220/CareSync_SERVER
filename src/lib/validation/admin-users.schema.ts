@@ -4,7 +4,8 @@ import { ACCOUNT_STATUSES } from "../account-status.ts";
 
 export const USER_ROLES = ["PATIENT", "OPERATOR", "ADMIN"] as const;
 export const VERIFICATION_STATUSES = ["PENDING", "VERIFIED", "REJECTED", "CANCELLED"] as const;
-export const VERIFICATION_ACTIONS = ["APPROVE", "REJECT", "CANCEL"] as const;
+// REVOKE takes the verified badge away from an approved doctor (back to pending review).
+export const VERIFICATION_ACTIONS = ["APPROVE", "REJECT", "CANCEL", "REVOKE"] as const;
 
 const pageNumberSchema = z
   .string()

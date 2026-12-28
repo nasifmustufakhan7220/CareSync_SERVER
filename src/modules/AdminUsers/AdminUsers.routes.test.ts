@@ -124,6 +124,7 @@ describe("GET /admin/users/:userId", () => {
     expect(res.body.permissions).toEqual({
       canApprove: true,
       canRejectOrCancel: true,
+      canRemoveBadge: false,
       canActivate: false,
       canDeactivate: false,
       canChangeRole: true,
@@ -137,6 +138,7 @@ describe("GET /admin/users/:userId", () => {
     expect(res.body.permissions).toEqual({
       canApprove: false,
       canRejectOrCancel: false,
+      canRemoveBadge: false,
       canActivate: false,
       canDeactivate: false,
       canChangeRole: true,
@@ -178,6 +180,40 @@ describe("PATCH verification", () => {
   ])("returns 409 for %s", async (_label, user) => {
     mongo.findOne.mockResolvedValue(user);
     expect((await send("patch", `/${targetId}/verification`, { action: "APPROVE", updatedAt })).status).toBe(409);
+    expect(mongo.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("REVOKE takes the badge from an approved doctor and makes the application pending again", async () => {
+    mongo.findOne.mockResolvedValue(approvedOperator);
+    const res = await send("patch", `/${targetId}/verification`, { action: "REVOKE", updatedAt });
+    expect(res.status).toBe(200);
+    expect(mongo.updateOne).toHaveBeenCalledOnce();
+    // Only a doctor who is approved right now matches the update.
+    expect(mongo.updateOne.mock.calls[0][0]).toMatchObject({ role: "OPERATOR", status: "ACCEPTED", verificationStatus: "VERIFIED" });
+    expect(savedChanges()).toEqual({ verificationStatus: "PENDING", status: "PENDING", updatedAt: expect.any(Date) });
+  });
+
+  it("offers the badge removal only for an approved doctor", async () => {
+    mongo.findOne.mockResolvedValue(approvedOperator);
+    const res = await send("get", `/${targetId}`);
+    expect(res.body.permissions).toMatchObject({ canRemoveBadge: true, canApprove: false, canRejectOrCancel: false });
+  });
+
+  it.each([
+    ["a pending operator", pendingOperator],
+    ["a rejected operator", { ...pendingOperator, status: "REJECTED", verificationStatus: "REJECTED" }],
+    ["a patient", patient],
+  ])("REVOKE returns 409 for %s", async (_label, user) => {
+    mongo.findOne.mockResolvedValue(user);
+    expect((await send("patch", `/${targetId}/verification`, { action: "REVOKE", updatedAt })).status).toBe(409);
+    expect(mongo.updateOne).not.toHaveBeenCalled();
+  });
+
+  it("REVOKE is admin-only", async () => {
+    mongo.findOne.mockResolvedValue(approvedOperator);
+    for (const role of ["OPERATOR", "PATIENT"]) {
+      expect((await send("patch", `/${targetId}/verification`, { action: "REVOKE", updatedAt }, role)).status).toBe(403);
+    }
     expect(mongo.updateOne).not.toHaveBeenCalled();
   });
 

@@ -60,6 +60,7 @@ beforeEach(() => {
         slotId,
         consultationMode: "ONLINE",
         status: "Pending",
+        paymentStatus: "Unpaid",
       },
     ],
   });
@@ -93,6 +94,9 @@ describe("GET /api/v1/operator/queue", () => {
         startTime: "10:00",
         consultationMode: "ONLINE",
         consultationProgress: "PENDING",
+        // Copied exactly as stored, not translated.
+        bookingStatus: "Pending",
+        paymentStatus: "Unpaid",
       },
     ]);
   });

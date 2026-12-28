@@ -13,6 +13,9 @@ export interface OperatorQueueItem {
   startTime: string;
   consultationMode: string;
   consultationProgress: ConsultationProgress;
+  // Shown exactly as stored on the booking (for example "Pending", "Unpaid").
+  bookingStatus: string;
+  paymentStatus: string;
 }
 
 // Returns the logged-in operator's own booked patients.
@@ -60,6 +63,9 @@ export async function getOperatorQueue(operatorUserId: string): Promise<Operator
       consultationMode: booking.consultationMode,
       // Bookings saved before this feature have no field yet, so they count as PENDING.
       consultationProgress: booking.consultationProgress ?? "PENDING",
+      // Read-only: copied from the booking as stored, never calculated here.
+      bookingStatus: booking.status ?? "",
+      paymentStatus: booking.paymentStatus ?? "",
     };
   });
 
